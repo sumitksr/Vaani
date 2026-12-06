@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db/client";
+import { readToolInput } from "@/lib/tools/input";
 import { isToolName, runTool } from "@/lib/tools/registry";
 
 /** Accepts `Authorization: Bearer <key>` or `x-api-key: <key>` (both are Sarvam auth options). */
@@ -12,7 +13,7 @@ function authorized(req: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function POST(req: Request, { params }: { params: Promise<{ tool: string }> }) {
+async function handle(req: Request, { params }: { params: Promise<{ tool: string }> }) {
   if (!process.env.TOOL_API_KEY) {
     return Response.json({ ok: false, code: "SERVER_MISCONFIGURED", message: "TOOL_API_KEY is not set." }, { status: 500 });
   }
@@ -21,16 +22,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ tool: s
   const { tool } = await params;
   if (!isToolName(tool)) return Response.json({ ok: false, code: "UNKNOWN_TOOL", message: `No tool named ${tool}.` }, { status: 404 });
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return Response.json({ ok: false, simulated: true, code: "BAD_JSON", message: "Body must be JSON." }, { status: 400 });
-  }
+  const { input, shape } = await readToolInput(req);
 
   try {
+    const result = await runTool(await getDb(), tool, input);
+    // Field names only (never values), to help wire up a new voice platform.
+    if (result.code === "BAD_CONTEXT") {
+      Object.assign(result, { received: { content_type: shape.contentType, body_fields: shape.bodyKeys, query_fields: shape.queryKeys } });
+    }
     // Always 200 for tool outcomes, so the voice platform hands the reply to the agent to speak.
-    return Response.json(await runTool(await getDb(), tool, body));
+    return Response.json(result);
   } catch (e) {
     // Only authorised callers reach this point, so the reason is safe to return.
     console.error(`[tools/${tool}]`, e);
@@ -47,3 +48,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ tool: s
     );
   }
 }
+
+export const POST = handle;
+export const GET = handle;

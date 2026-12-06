@@ -15,12 +15,17 @@ import * as bank from "./bank";
  * plus the tool's own arguments, which the model fills in.
  */
 
+/** Platforms send numbers as numbers and unset fields as "": normalise both. */
+const blankToUndefined = (v: unknown) => (v === "" || v === null ? undefined : v);
+const asText = (v: unknown) => (typeof v === "number" ? String(v) : blankToUndefined(v));
+const text = <S extends z.ZodType>(s: S) => z.preprocess(asText, s);
+
 const contextSchema = z.object({
-  interaction_id: z.string().min(1),
-  caller_number: z.string().nullish(),
-  channel: z.enum(["phone", "web"]).optional(),
-  language: z.string().nullish(),
-  transcript: z.string().nullish(),
+  interaction_id: text(z.string().min(1)),
+  caller_number: text(z.string().optional()),
+  channel: z.preprocess(blankToUndefined, z.enum(["phone", "web"]).optional()),
+  language: text(z.string().optional()),
+  transcript: text(z.string().optional()),
 });
 
 interface ToolDef<S extends z.ZodType> {
@@ -32,7 +37,11 @@ const tool = <S extends z.ZodType>(d: ToolDef<S>) => d;
 /** Shape check for the registry; arguments are checked per tool by `tool()`. */
 type AnyTool = { description: string; args: z.ZodType; run: (...a: never[]) => Promise<Record<string, unknown>> };
 
-const last4Arg = z.string().regex(/^\D*(\d\D*){4}$/, "exactly 4 digits");
+// "0068" may arrive as the number 68: pad it back to 4 digits.
+const last4Arg = z.preprocess(
+  (v) => (typeof v === "number" ? String(v).padStart(4, "0") : v),
+  z.string().regex(/^\D*(\d\D*){4}$/, "exactly 4 digits"),
+);
 const withData = (fn: (db: DB, cifId: string) => Promise<Record<string, unknown>>) =>
   tool({
     description: "",
@@ -65,14 +74,17 @@ export const TOOLS = {
 
   get_recent_transactions: tool({
     description: "Up to 5 most recent transactions on one savings account. Pass account_last4 if the customer has more than one account.",
-    args: z.object({ account_last4: last4Arg.optional(), limit: z.number().int().min(1).max(5).optional() }),
+    args: z.object({
+      account_last4: z.preprocess(blankToUndefined, last4Arg.optional()),
+      limit: z.preprocess((v) => (v === "" ? undefined : typeof v === "string" ? Number(v) : v), z.number().int().min(1).max(5).optional()),
+    }),
     run: async (db, s, _ctx, a) => bank.recentTransactions(db, requireAuth(s, POLICY.dataAuthLevel), a.account_last4, a.limit),
   }),
 
   prepare_card_action: tool({
     description:
       "Step 1 of any card change. Actions: temp_block, perm_block, disable_ecom, disable_pos, disable_atm (and unblock / enable_* which are refused on calls). Returns an action_id and a summary to read back. Nothing changes until confirm_card_action.",
-    args: z.object({ action: z.enum(CARD_ACTIONS), card_kind: z.enum(["debit", "credit"]), card_last4: last4Arg.optional() }),
+    args: z.object({ action: z.enum(CARD_ACTIONS), card_kind: z.enum(["debit", "credit"]), card_last4: z.preprocess(blankToUndefined, last4Arg.optional()) }),
     run: async (db, s, _ctx, a) => prepareCardAction(db, s, a.action, a.card_kind, a.card_last4),
   }),
 
@@ -100,7 +112,7 @@ export const TOOLS = {
 
   end_call: tool({
     description: "Record how the call ended.",
-    args: z.object({ outcome: z.enum(["resolved", "transferred", "abandoned", "failed"]).optional() }),
+    args: z.object({ outcome: z.preprocess(blankToUndefined, z.enum(["resolved", "transferred", "abandoned", "failed"]).optional()) }),
     run: async (db, s, _ctx, a) => {
       await db
         .update(callSessions)
