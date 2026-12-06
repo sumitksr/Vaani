@@ -28,7 +28,7 @@ async function handle(req: Request, { params }: { params: Promise<{ tool: string
     const result = await runTool(await getDb(), tool, input);
     // Field names only (never values), to help wire up a new voice platform.
     if (result.code === "BAD_CONTEXT") {
-      Object.assign(result, { received: { content_type: shape.contentType, body_fields: shape.bodyKeys, query_fields: shape.queryKeys } });
+      Object.assign(result, { received: { content_type: shape.contentType, body_fields: shape.bodyKeys, field_types: shape.fieldTypes, query_fields: shape.queryKeys } });
     }
     // Always 200 for tool outcomes, so the voice platform hands the reply to the agent to speak.
     return Response.json(result);

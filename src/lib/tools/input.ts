@@ -10,6 +10,24 @@ export interface InputShape {
   contentType: string | null;
   bodyKeys: string[];
   queryKeys: string[];
+  /** Type and size of each received field, never its value: "text(6)", "object{value}", "null". */
+  fieldTypes: Record<string, string>;
+}
+
+function describe(v: unknown): string {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return `array(${v.length})`;
+  if (typeof v === "string") return `text(${v.length})`;
+  if (typeof v === "object") return `object{${Object.keys(v).join(",")}}`;
+  return typeof v;
+}
+
+/** Some platforms send a field as {"value": ...}; use the inner value. */
+function unwrapValue(v: unknown): unknown {
+  if (isObject(v)) {
+    for (const k of ["value", "text", "string", "data"]) if (k in v && Object.keys(v).length <= 3) return v[k];
+  }
+  return v;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -35,6 +53,7 @@ export function flattenInput(body: unknown, query: Record<string, string> = {}):
       Object.assign(out, inner);
     }
   }
+  for (const k of Object.keys(out)) out[k] = unwrapValue(out[k]);
   return out;
 }
 
@@ -54,6 +73,11 @@ export async function readToolInput(req: Request): Promise<{ input: Record<strin
   }
   return {
     input: flattenInput(body, query),
-    shape: { contentType, bodyKeys: isObject(body) ? Object.keys(body) : [], queryKeys: Object.keys(query) },
+    shape: {
+      contentType,
+      bodyKeys: isObject(body) ? Object.keys(body) : [],
+      queryKeys: Object.keys(query),
+      fieldTypes: isObject(body) ? Object.fromEntries(Object.entries(body).map(([k, v]) => [k, describe(v)])) : {},
+    },
   };
 }

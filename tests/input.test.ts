@@ -61,3 +61,9 @@ describe("agent_text", () => {
     expect(ok.agent_text).toMatch(/^SUCCESS .*"firstName":"Suresh"/);
   });
 });
+
+describe("field values wrapped in objects", () => {
+  it("uses the inner value of {value: ...}", () => {
+    expect(flattenInput({ interaction_id: { value: "abc" }, value: { value: 5263 } })).toEqual({ interaction_id: "abc", value: 5263 });
+  });
+});
