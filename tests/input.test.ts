@@ -50,3 +50,14 @@ describe("tool endpoint input formats", () => {
     expect(JSON.stringify(r)).not.toContain("5263");
   });
 });
+
+describe("agent_text", () => {
+  it("summarises success and refusals in one field", async () => {
+    const { db } = await freshBank();
+    const { runTool } = await import("../src/lib/tools/registry");
+    const denied = await runTool(db, "get_account_balances", { interaction_id: "t-1", caller_number: "9100104729" });
+    expect(denied.agent_text).toMatch(/^NOT DONE .*NOT_VERIFIED.*next_step/);
+    const ok = await runTool(db, "verify_customer", { interaction_id: "t-1", caller_number: "9100104729", factor: "debit_card_last4", value: "5263" });
+    expect(ok.agent_text).toMatch(/^SUCCESS .*"firstName":"Suresh"/);
+  });
+});

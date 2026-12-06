@@ -138,6 +138,20 @@ export interface ToolResponse {
 
 /** Validates, runs and audits one tool call. Never throws: errors become replies the agent can speak. */
 export async function runTool(db: DB, name: ToolName, body: unknown): Promise<ToolResponse> {
+  return withAgentText(await runToolInner(db, name, body));
+}
+
+/**
+ * Adds `agent_text`: the whole reply as one line, so the voice platform can
+ * pass every outcome (success or refusal) to the agent with a single field.
+ */
+export function withAgentText(r: ToolResponse): ToolResponse {
+  const { simulated: _s, ok, ...rest } = r;
+  void _s;
+  return { ...r, agent_text: `${ok ? "SUCCESS" : "NOT DONE"} (simulated bank) ${JSON.stringify(rest)}` };
+}
+
+async function runToolInner(db: DB, name: ToolName, body: unknown): Promise<ToolResponse> {
   const started = Date.now();
   const parsedCtx = contextSchema.safeParse(body);
   if (!parsedCtx.success) {
