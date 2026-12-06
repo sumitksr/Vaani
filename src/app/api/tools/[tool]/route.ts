@@ -28,6 +28,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ tool: s
     return Response.json({ ok: false, simulated: true, code: "BAD_JSON", message: "Body must be JSON." }, { status: 400 });
   }
 
-  // Always 200 for tool outcomes, so the voice platform hands the reply to the agent to speak.
-  return Response.json(await runTool(await getDb(), tool, body));
+  try {
+    // Always 200 for tool outcomes, so the voice platform hands the reply to the agent to speak.
+    return Response.json(await runTool(await getDb(), tool, body));
+  } catch (e) {
+    // Only authorised callers reach this point, so the reason is safe to return.
+    console.error(`[tools/${tool}]`, e);
+    return Response.json(
+      {
+        ok: false,
+        simulated: true,
+        code: "SERVICE_UNAVAILABLE",
+        message: "The bank system is not responding right now.",
+        next_step: "Apologise, say it did not go through, and offer a transfer to a human agent.",
+        reason: e instanceof Error ? e.message : String(e),
+      },
+      { status: 503 },
+    );
+  }
 }
