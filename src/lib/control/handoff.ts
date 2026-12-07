@@ -32,18 +32,38 @@ export async function transferToHuman(db: DB, session: Session, department: Depa
   await db.update(callSessions).set({ outcome: "transferred" }).where(eq(callSessions.id, session.id));
   await audit(db, session, { kind: "handoff", outcome: "ok", details: { department, reason, handoffId: row.id } });
 
-  const numbers = parseNumbers(process.env.HANDOFF_NUMBERS);
+  const transferTo = handoffNumberFor(department, process.env.HANDOFF_NUMBERS);
   return {
     transferred: true,
     department,
-    transferTo: numbers[department] ?? numbers.general ?? null,
+    transferTo,
     handoffId: row.id,
     summaryForAgent: summary,
+    next_step: transferTo
+      ? `Tell the caller you are connecting them to the ${department.replace("_", " ")} team and that they will not need to verify again, then forward the call to ${transferTo}.`
+      : "No human line is configured. Apologise and give the AU customer care number or suggest visiting a branch.",
   };
 }
 
-/** HANDOFF_NUMBERS="cards=+9180...,general=+9180..." */
-function parseNumbers(raw: string | undefined): Record<string, string> {
-  if (!raw) return {};
-  return Object.fromEntries(raw.split(",").map((p) => p.split("=").map((s) => s.trim())).filter((p) => p.length === 2));
+/**
+ * HANDOFF_NUMBERS holds where calls are forwarded:
+ *   "+919876543210"                              → every department
+ *   "general=+91...,fraud_disputes=+91..."       → per department, general as fallback
+ */
+export function handoffNumberFor(department: string, raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  const numbers: Record<string, string> = {};
+  for (const part of raw.split(",")) {
+    const [k, v] = part.includes("=") ? part.split("=").map((x) => x.trim()) : ["general", part.trim()];
+    if (k && v) numbers[k] = toE164(v);
+  }
+  return numbers[department] ?? numbers.general ?? null;
+}
+
+/** 10-digit Indian mobile → +91XXXXXXXXXX; anything else is kept as given. */
+function toE164(n: string): string {
+  const digits = n.replace(/[^\d+]/g, "");
+  if (/^\d{10}$/.test(digits)) return `+91${digits}`;
+  if (/^91\d{10}$/.test(digits)) return `+${digits}`;
+  return digits;
 }

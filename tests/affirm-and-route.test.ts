@@ -58,3 +58,18 @@ describe("HTTP endpoint", () => {
     expect((await req("drop_tables", { interaction_id: "c" }, "test-key-123")).status).toBe(404);
   });
 });
+
+describe("handoff numbers", () => {
+  it("uses one bare number for every department and normalises it", async () => {
+    const { handoffNumberFor } = await import("../src/lib/control/handoff");
+    expect(handoffNumberFor("cards", "9876543210")).toBe("+919876543210");
+    expect(handoffNumberFor("fraud_disputes", "+91 98765 43210")).toBe("+919876543210");
+  });
+  it("prefers the department's own number, then general", async () => {
+    const { handoffNumberFor } = await import("../src/lib/control/handoff");
+    const raw = "general=9000000001,fraud_disputes=9000000002";
+    expect(handoffNumberFor("fraud_disputes", raw)).toBe("+919000000002");
+    expect(handoffNumberFor("loans", raw)).toBe("+919000000001");
+    expect(handoffNumberFor("loans", "")).toBeNull();
+  });
+});
