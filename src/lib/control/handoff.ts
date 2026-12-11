@@ -17,7 +17,7 @@ export async function transferToHuman(db: DB, session: Session, department: Depa
     .orderBy(asc(auditEvents.id));
 
   const actionsDone = events.filter((e) => e.kind === "action_executed").map((e) => `${e.details.action} on ${e.details.card}`);
-  const toolsUsed = [...new Set(events.filter((e) => e.kind === "tool_call" && e.tool).map((e) => e.tool as string))];
+  const toolsUsed = [...new Set(events.filter((e) => e.kind === "tool_call" && e.tool && e.tool !== "transfer_to_human").map((e) => e.tool as string))];
   const verified = session.authLevel >= 1;
 
   const summary = [
@@ -40,7 +40,7 @@ export async function transferToHuman(db: DB, session: Session, department: Depa
     handoffId: row.id,
     summaryForAgent: summary,
     next_step: transferTo
-      ? `Tell the caller you are connecting them to the ${department.replace("_", " ")} team and that they will not need to verify again, then forward the call to ${transferTo}.`
+      ? `Tell the caller you are connecting them to the ${department.replace("_", " ")} team${verified ? " and that they will not need to verify again" : ""}, then forward the call to ${transferTo}. If the forward fails, try once more; if it fails again, apologise once and offer the branch or the AU 0101 app.`
       : "No human line is configured. Apologise and give the AU customer care number or suggest visiting a branch.",
   };
 }
