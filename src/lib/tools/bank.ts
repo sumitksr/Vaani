@@ -23,11 +23,53 @@ export async function accountBalances(db: DB, cifId: string) {
   };
 }
 
+/**
+ * Estimated FD value at maturity. The bank data has no start date or payout
+ * type, so this assumes today's balance stays invested with quarterly compounding.
+ */
+export function estimateMaturityValue(balance: number, ratePercent: number, daysLeft: number): number {
+  if (daysLeft <= 0) return balance;
+  return Math.round(balance * (1 + ratePercent / 400) ** ((daysLeft / 365) * 4) * 100) / 100;
+}
+
+/** How soon something must be due to count as a likely reason for the call. */
+const SOON = { emiDays: 5, cardBillDays: 5, fdDays: 30 };
+
+/**
+ * Why a verified caller may be calling, so the agent can offer it first.
+ * Topics and day counts only: amounts are fetched if the caller says yes.
+ */
+export async function likelyReasons(db: DB, cifId: string, now = new Date()) {
+  const [loan, credit, fd, debit] = await Promise.all([
+    db.select({ due: loans.emiDueDate }).from(loans).where(eq(loans.cifId, cifId)),
+    db.select({ due: creditCards.dueDate, outstanding: creditCards.outstanding, status: creditCards.status }).from(creditCards).where(eq(creditCards.cifId, cifId)),
+    db.select({ due: fixedDeposits.maturityDate }).from(fixedDeposits).where(eq(fixedDeposits.cifId, cifId)),
+    db.select({ status: debitCards.status }).from(debitCards).where(eq(debitCards.cifId, cifId)),
+  ]);
+  const within = (iso: string, days: number) => {
+    const d = daysUntil(iso, now);
+    return d >= 0 && d <= days ? d : null;
+  };
+  const out: { topic: string; inDays?: number }[] = [];
+  const add = (topic: string, d: number | null) => { if (d !== null) out.push({ topic, inDays: d }); };
+  if ([...debit, ...credit].some((c) => c.status === "temp_blocked")) out.push({ topic: "card_temporarily_blocked" });
+  for (const l of loan) add("emi_due", within(l.due, SOON.emiDays));
+  for (const c of credit) if (c.outstanding > 0) add("credit_card_payment_due", within(c.due, SOON.cardBillDays));
+  for (const f of fd) add("fd_maturing", within(f.due, SOON.fdDays));
+  return out.slice(0, 2);
+}
+
 export async function fixedDepositDetails(db: DB, cifId: string) {
   const rows = await db.select().from(fixedDeposits).where(eq(fixedDeposits.cifId, cifId));
   if (!rows.length) return { fixedDeposits: [], note: "The customer has no fixed deposit." };
   return {
-    fixedDeposits: rows.map((f) => ({ balance: money(f.balance), interestRatePercent: f.interestRate, maturity: when(f.maturityDate) })),
+    fixedDeposits: rows.map((f) => ({
+      balance: money(f.balance),
+      interestRatePercent: f.interestRate,
+      maturity: when(f.maturityDate),
+      estimatedValueAtMaturity: money(estimateMaturityValue(f.balance, f.interestRate, daysUntil(f.maturityDate))),
+    })),
+    note: "estimatedValueAtMaturity is an estimate before tax, assuming quarterly compounding. Always say it is an estimate.",
   };
 }
 

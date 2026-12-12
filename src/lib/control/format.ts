@@ -13,6 +13,10 @@ export function normalizeMobile(raw: string | null | undefined): string | null {
   return d.length >= 10 ? d.slice(-10) : null;
 }
 
+/** Masks card, account and phone numbers (9+ digits, spaces or dashes allowed) that a model may have written into free text. */
+export const maskLongNumbers = (s: string) =>
+  s.replace(/\d(?:[ -]?\d){8,}/g, (m) => `[number ending ${m.replace(/\D/g, "").slice(-4)}]`);
+
 /** Whole days from today to an ISO date (negative if past). */
 export function daysUntil(isoDate: string, now = new Date()): number {
   const target = Date.UTC(+isoDate.slice(0, 4), +isoDate.slice(5, 7) - 1, +isoDate.slice(8, 10));

@@ -17,7 +17,7 @@ export const DEBIT_CARD_FOR_ACCOUNT: Record<AccountType, string> = {
   Royale: "Royale Debit Card",
 };
 
-const CREDIT_CARD_TYPES = ["AU LIT", "AU Altura", "AU Altura Plus", "AU Vetta", "AU Zenith"];
+export const CREDIT_CARD_TYPES = ["AU LIT", "AU Altura", "AU Altura Plus", "AU Vetta", "AU Zenith"];
 
 const FIRST = ["Aarav", "Vivaan", "Aditya", "Arjun", "Rohan", "Kabir", "Ishaan", "Rahul", "Vikram", "Sanjay",
   "Priya", "Ananya", "Diya", "Kavya", "Meera", "Pooja", "Neha", "Sunita", "Lakshmi", "Fatima",

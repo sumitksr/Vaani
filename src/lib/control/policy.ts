@@ -35,6 +35,8 @@ export const POLICY = {
   dataAuthLevel: 1,
   /** How long a prepared action stays confirmable. */
   pendingActionTtlSeconds: 120,
+  /** How long a request sent to the (simulated) mobile app waits for approval. */
+  appApprovalTtlSeconds: 900,
   /** A confirm that arrives faster than this cannot have followed a spoken read-back. */
   minSecondsBeforeConfirm: 1,
   /** Most transactions a single answer may read out. */

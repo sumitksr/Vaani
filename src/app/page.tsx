@@ -51,11 +51,12 @@ const status: [string, Status, string][] = [
   ["Server-side control layer", "done", "Verification levels, lockout, two-step actions, policy file."],
   ["Mock bank and 14 tools", "done", "Balances, FDs, loans, cards, transactions, card controls."],
   ["Audit log and verified handoff", "done", "Every call and tool call recorded; summary for the human agent."],
-  ["Call forwarding to a human", "done", "Transfer tool returns the line; the voice platform forwards the call."],
+  ["Call forwarding to a human", "partial", "Built and configured; still to be proven on a live phone call."],
   ["Spoken yes check", "partial", "Built, but the platform does not yet pass the transcript to tools."],
   ["Rates & product knowledge base", "planned", "Rates table and bank documents, for public questions."],
-  ["Ops dashboard & friction score", "planned", "Live calls, audit trail and hardest journeys."],
-  ["Benchmark & red-team calls", "planned", "36 scripted calls, attacks included, re-run after every change."],
+  ["Ops dashboard & friction score", "done", "Live calls, audit trail, hardest journeys and unsolved needs."],
+  ["Approval in a simulated app", "done", "Unblocking is requested on the call and approved outside it."],
+  ["Benchmark & red-team calls", "partial", "Bank rules and attacks are checked by script; phone calls still to be measured."],
   ["Mumbai region", "planned", "Currently US-East; moving closer to callers for lower latency."],
 ];
 

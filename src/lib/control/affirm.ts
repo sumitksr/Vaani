@@ -6,12 +6,21 @@
 
 const NEGATIVE = [
   // Not plain "na": in Hindi "kar do na" is an emphatic yes.
-  /\b(no|nope|nahi|nahin|nai|mat|cancel|ruko|ruk jao|wait|don't|dont|not now|abhi nahi)\b/i,
-  /नहीं|मत|रुको|रहने दो/,
+  /\b(no|not|nope|nahi|nahin|nai|mat|cancel|ruko|ruk jao|wait|don't|dont|not now|abhi nahi)\b/i,
+  /नहीं|नही|मत|रुको|रहने दो/,
+  /^\s*(na|naa|ना)\s*[.!,।]*\s*$/i, // "na" alone answers "haan ya na?"
+  /नाही|नको|\bnako\b|\bnahi+\b/i, // Marathi
+  /^\s*ના|નહીં|નથી/, // Gujarati
+  /ਨਹੀਂ|ਨਾ\s*$/, // Punjabi
+  /வேண்டாம்|இல்லை/, // Tamil
 ];
 const AFFIRMATIVE = [
   /\b(yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|go ahead|do it|please do|correct|right)\b/i,
   /\b(haan|haa|han|ha|haanji|haan ji|ji haan|ji|bilkul|theek hai|thik hai|kar do|kardo|kar dijiye|kijiye|sahi hai)\b/i,
+  /^\s*(हो|होय)(?=[\s,.!।]|$)|^\s*(ho|hoy)\b/i, // Marathi
+  /^\s*હા(?=[\s,.!]|$)|કરી દો/, // Gujarati
+  /ਹਾਂ|ਕਰ ਦਿਓ/, // Punjabi
+  /ஆமாம்|ஆம்|சரி/, // Tamil
   /हाँ|हां|जी|बिल्कुल|ठीक है|कर दो|कर दीजिए|सही है/,
 ];
 

@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { DB } from "../db/client";
 import { auditEvents, callSessions, handoffs } from "../db/schema";
 import type { Department } from "./policy";
+import { maskLongNumbers } from "./format";
 import { audit, type Session } from "./session";
 
 /**
@@ -9,7 +10,8 @@ import { audit, type Session } from "./session";
  * the backend adds the facts it owns (verified level, actions done) so the
  * human agent can trust them and does not verify the caller again.
  */
-export async function transferToHuman(db: DB, session: Session, department: Department, reason: string, agentSummary: string) {
+export async function transferToHuman(db: DB, session: Session, department: Department, rawReason: string, agentSummary: string) {
+  const reason = maskLongNumbers(rawReason);
   const events = await db
     .select({ kind: auditEvents.kind, tool: auditEvents.tool, outcome: auditEvents.outcome, details: auditEvents.details })
     .from(auditEvents)
@@ -21,7 +23,7 @@ export async function transferToHuman(db: DB, session: Session, department: Depa
   const verified = session.authLevel >= 1;
 
   const summary = [
-    agentSummary.trim(),
+    maskLongNumbers(agentSummary.trim()),
     `Verified: ${verified ? `yes (level ${session.authLevel}, ${session.factorsPassed.join(" + ")}), do not re-verify` : "no"}.`,
     session.language ? `Language: ${session.language}.` : null,
     actionsDone.length ? `Already done on this call: ${actionsDone.join("; ")}.` : null,

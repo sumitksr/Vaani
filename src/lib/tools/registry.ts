@@ -8,6 +8,7 @@ import { verifyCustomer } from "../control/verify";
 import { callSessions } from "../db/schema";
 import { eq } from "drizzle-orm";
 import * as bank from "./bank";
+import { maskLongNumbers } from "../control/format";
 
 /**
  * Every tool the voice agent can call. The request body is flat JSON:
@@ -61,12 +62,17 @@ export const TOOLS = {
     args: z.object({ factor: z.enum(KNOWLEDGE_FACTORS), value: last4Arg }),
     run: async (db, s, _ctx, a) => {
       const { session, customer } = await verifyCustomer(db, s, a.factor, a.value);
-      return { verified: true, authLevel: session.authLevel, firstName: customer.name.split(" ")[0] };
+      const reply = { verified: true, authLevel: session.authLevel, firstName: customer.name.split(" ")[0] };
+      if (session.authLevel > 1) return reply;
+      // A nice-to-have: never let it break verification.
+      const mayBeCallingAbout = await bank.likelyReasons(db, customer.cifId).catch(() => []);
+      if (!mayBeCallingAbout.length) return reply;
+      return { ...reply, mayBeCallingAbout, hint: "If the caller has not said what they need, ask once whether it is about the first topic. If they already told you, ignore this." };
     },
   }),
 
   get_account_balances: { ...withData(bank.accountBalances), description: "Savings account balances (type, last 4 digits, balance)." },
-  get_fixed_deposits: { ...withData(bank.fixedDepositDetails), description: "Fixed deposit balance, interest rate and maturity date." },
+  get_fixed_deposits: { ...withData(bank.fixedDepositDetails), description: "Fixed deposit balance, interest rate, maturity date and estimated value at maturity." },
   get_loan_details: { ...withData(bank.loanDetails), description: "Loan outstanding, EMI amount, EMIs paid and left, next EMI due date." },
   get_credit_card: { ...withData(bank.creditCardDetails), description: "Credit card outstanding, limit, available limit, bill date and payment due date." },
   get_debit_card: { ...withData(bank.debitCardDetails), description: "Debit card status and whether online, shop (POS) and ATM use are on or off." },
@@ -83,7 +89,7 @@ export const TOOLS = {
 
   prepare_card_action: tool({
     description:
-      "Step 1 of any card change. Actions: temp_block, perm_block, disable_ecom, disable_pos, disable_atm (and unblock / enable_* which are refused on calls). Returns an action_id and a summary to read back. Nothing changes until confirm_card_action.",
+      "Step 1 of any card change. Actions: temp_block, perm_block, disable_ecom, disable_pos, disable_atm (and unblock / enable_*, which never run on a call: a verified caller gets an approval request in their app instead). Returns an action_id and a summary to read back. Nothing changes until confirm_card_action.",
     args: z.object({ action: z.enum(CARD_ACTIONS), card_kind: z.enum(["debit", "credit"]), card_last4: z.preprocess(blankToUndefined, last4Arg.optional()) }),
     run: async (db, s, _ctx, a) => prepareCardAction(db, s, a.action, a.card_kind, a.card_last4),
   }),
@@ -111,14 +117,25 @@ export const TOOLS = {
   }),
 
   end_call: tool({
-    description: "Record how the call ended.",
-    args: z.object({ outcome: z.preprocess(blankToUndefined, z.enum(["resolved", "transferred", "abandoned", "failed"]).optional()) }),
+    description: "Record how the call ended. Also pass unresolved_need (a few words, no names or numbers) if something could not be solved, mood, and clarifications (how many times you had to ask again).",
+    args: z.object({
+      outcome: z.preprocess(blankToUndefined, z.enum(["resolved", "transferred", "abandoned", "failed"]).optional()),
+      // Reporting extras: a bad value is dropped, so it can never stop a call from being closed.
+      unresolved_need: text(z.string().max(300).optional()).catch(undefined),
+      mood: z.preprocess(blankToUndefined, z.enum(["calm", "confused", "frustrated"]).optional()).catch(undefined),
+      clarifications: z.preprocess((v) => (blankToUndefined(v) === undefined ? undefined : Number(v)), z.number().int().min(0).max(50).optional()).catch(undefined),
+    }),
     run: async (db, s, _ctx, a) => {
       await db
         .update(callSessions)
         .set({ status: "ended", endedAt: new Date(), outcome: s.outcome ?? a.outcome ?? "resolved" })
         .where(eq(callSessions.id, s.id));
-      await audit(db, s, { kind: "session", outcome: "ok", details: { event: "ended", outcome: s.outcome ?? a.outcome ?? "resolved" } });
+      await audit(db, s, { kind: "session", outcome: "ok", details: {
+        event: "ended", outcome: s.outcome ?? a.outcome ?? "resolved",
+        ...(a.unresolved_need ? { unresolvedNeed: maskLongNumbers(a.unresolved_need) } : {}),
+        ...(a.mood ? { mood: a.mood } : {}),
+        ...(a.clarifications !== undefined ? { clarifications: a.clarifications } : {}),
+      } });
       return { ended: true };
     },
   }),
@@ -163,7 +180,7 @@ async function runToolInner(db: DB, name: ToolName, body: unknown): Promise<Tool
   const def = TOOLS[name] as unknown as ToolDef<z.ZodType>;
 
   const raw = body as Record<string, unknown>;
-  const logged = Object.fromEntries(Object.entries(raw).filter(([k]) => !(k in contextSchema.shape) || k === "language").map(([k, v]) => [k, REDACT.has(k) ? "[redacted]" : v]));
+  const logged = Object.fromEntries(Object.entries(raw).filter(([k]) => !(k in contextSchema.shape) || k === "language").map(([k, v]) => [k, REDACT.has(k) ? "[redacted]" : typeof v === "string" ? maskLongNumbers(v) : v]));
 
   const args = def.args.safeParse(raw);
   if (!args.success) {

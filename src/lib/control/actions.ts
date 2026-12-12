@@ -1,6 +1,7 @@
 import { and, eq, gt } from "drizzle-orm";
+import { z } from "zod";
 import type { DB } from "../db/client";
-import { creditCards, debitCards, pendingActions, type CardStatus } from "../db/schema";
+import { callSessions, creditCards, debitCards, pendingActions, type CardStatus } from "../db/schema";
 import { classifyReply, lastCallerUtterance } from "./affirm";
 import { POLICY, type CardAction } from "./policy";
 import { audit, requireAuth, ToolError, type CallContext, type Session } from "./session";
@@ -21,7 +22,11 @@ const CHANNEL: Record<string, "ecomEnabled" | "posEnabled" | "atmEnabled"> = {
   disable_ecom: "ecomEnabled",
   disable_pos: "posEnabled",
   disable_atm: "atmEnabled",
+  enable_ecom: "ecomEnabled",
+  enable_pos: "posEnabled",
+  enable_atm: "atmEnabled",
 };
+const isEnable = (a: CardAction) => a.startsWith("enable_");
 const CHANNEL_LABEL = { ecomEnabled: "online (e-commerce) payments", posEnabled: "shop (POS) payments", atmEnabled: "ATM withdrawals" };
 
 async function cardsOf(db: DB, cifId: string, kind: CardKind): Promise<CardRow[]> {
@@ -58,8 +63,11 @@ function describe(action: CardAction, kind: CardKind, card: CardRow): string {
       return `Temporarily block the ${name}. It can be unblocked later only from the AU mobile app or at a branch.`;
     case "perm_block":
       return `Permanently block the ${name}. This cannot be undone. A replacement card will be issued (simulated).`;
+    case "unblock":
+      return `Unblock the ${name}.`;
     default: {
       const channel = CHANNEL[action];
+      if (isEnable(action)) return `Turn on ${CHANNEL_LABEL[channel]} on the ${name}.`;
       return `Turn off ${CHANNEL_LABEL[channel]} on the ${name}. Turning it back on needs the AU mobile app or a branch visit.`;
     }
   }
@@ -70,7 +78,8 @@ export async function prepareCardAction(db: DB, session: Session, action: CardAc
   const rule = POLICY.actions[action];
   if (!rule.onCall) {
     await audit(db, session, { kind: "denied", outcome: "denied", details: { action, reason: "off_call_only" } });
-    throw new ToolError("NOT_ALLOWED_ON_CALL", POLICY.offCallAlternative, "Explain this kindly and offer to send the app link (simulated). Do not try another way.");
+    const app = await requestAppApproval(db, session, action, kind, cardLast4);
+    throw new ToolError("NOT_ALLOWED_ON_CALL", POLICY.offCallAlternative, app.nextStep, { appRequest: app.state });
   }
   if (rule.debitOnly && kind !== "debit") {
     throw new ToolError("NOT_SUPPORTED", "Channel controls (online, POS, ATM) are available for debit cards only.", "Tell the caller, or offer a temporary block instead.");
@@ -107,6 +116,78 @@ export async function prepareCardAction(db: DB, session: Session, action: CardAc
         ? "Read the summary back word for word in the caller's language, warn that it cannot be undone, and ask for a clear yes. Only then call confirm_card_action."
         : "Read the summary in the caller's language and ask for a clear yes. Only then call confirm_card_action.",
   };
+}
+
+/**
+ * Risk-raising changes never run on a call. For a verified caller we send an
+ * approval request to the simulated mobile app instead. Its id opens the
+ * approval page, so it is never returned to the voice model.
+ */
+async function requestAppApproval(db: DB, session: Session, action: CardAction, kind: CardKind, cardLast4?: string): Promise<{ state: string; nextStep: string }> {
+  if (session.locked || session.status !== "active" || session.authLevel < POLICY.dataAuthLevel || !session.cifId) {
+    return { state: "not_sent", nextStep: "Explain this kindly. If they want an approval request in their AU app, verify them first, then call this tool again." };
+  }
+  if (CHANNEL[action] && kind !== "debit") {
+    return { state: "not_sent", nextStep: "Say these controls are available for debit cards only." };
+  }
+  const card = await resolveCard(db, session.cifId, kind, cardLast4);
+  if (card.status === "perm_blocked") {
+    return { state: "not_possible", nextStep: "Say this card is permanently blocked and can't be restored. Offer a transfer to the cards team about a new card." };
+  }
+  const alreadyOn = action === "unblock" ? card.status === "active" : card[CHANNEL[action]] === true;
+  if (alreadyOn) return { state: "not_needed", nextStep: "Say it is already active, so nothing needs to change." };
+
+  const sent = { state: "sent", nextStep: "Say an approval request is now in their AU mobile app (simulated) and lasts 15 minutes. Nothing has changed yet. Do not say it is done." };
+  const same = and(
+    eq(pendingActions.sessionId, session.id), eq(pendingActions.action, action), eq(pendingActions.cardKind, kind),
+    eq(pendingActions.cardId, card.id), eq(pendingActions.status, "awaiting_app"), gt(pendingActions.expiresAt, new Date()),
+  );
+  if ((await db.select({ id: pendingActions.id }).from(pendingActions).where(same).limit(1)).length) return sent;
+
+  await db.insert(pendingActions).values({
+    sessionId: session.id, action, cardKind: kind, cardId: card.id, status: "awaiting_app",
+    summary: describe(action, kind, card),
+    expiresAt: new Date(Date.now() + POLICY.appApprovalTtlSeconds * 1000),
+  });
+  await audit(db, session, { kind: "app_approval", outcome: "ok", details: { event: "requested", action, card: `${kind}:${card.cardLast4}` } });
+  return sent;
+}
+
+/** An approval request, for the simulated app page. Null for anything that isn't one. */
+export async function getAppApproval(db: DB, id: string) {
+  if (!z.uuid().safeParse(id).success) return null;
+  const [row] = await db.select().from(pendingActions).where(eq(pendingActions.id, id)).limit(1);
+  if (!row || POLICY.actions[row.action as CardAction]?.onCall !== false) return null;
+  const expired = row.status === "awaiting_app" && row.expiresAt.getTime() <= Date.now();
+  return { summary: row.summary, status: expired ? "expired" : row.status, expiresAt: row.expiresAt };
+}
+
+/** The customer's decision in the simulated app. Works once, and only before the request expires. */
+export async function decideAppApproval(db: DB, id: string, approve: boolean): Promise<"executed" | "declined" | "failed" | "unavailable"> {
+  const current = await getAppApproval(db, id);
+  if (current?.status !== "awaiting_app") return "unavailable";
+  const [claimed] = await db
+    .update(pendingActions)
+    .set(approve ? { status: "executed", executedAt: new Date() } : { status: "declined" })
+    .where(and(eq(pendingActions.id, id), eq(pendingActions.status, "awaiting_app"), gt(pendingActions.expiresAt, new Date())))
+    .returning();
+  if (!claimed) return "unavailable";
+  const [session] = await db.select().from(callSessions).where(eq(callSessions.id, claimed.sessionId)).limit(1);
+  const base = { action: claimed.action };
+  if (!approve) {
+    await audit(db, session, { kind: "app_approval", outcome: "denied", details: { ...base, event: "declined" } });
+    return "declined";
+  }
+  try {
+    const outcome = await applyAction(db, claimed.action as CardAction, claimed.cardKind as CardKind, claimed.cardId);
+    await db.update(pendingActions).set({ result: outcome }).where(eq(pendingActions.id, id));
+    await audit(db, session, { kind: "app_approval", outcome: "ok", details: { ...base, event: "approved", ...outcome } });
+    return "executed";
+  } catch (e) {
+    await db.update(pendingActions).set({ status: "failed", result: { error: String(e) } }).where(eq(pendingActions.id, id));
+    await audit(db, session, { kind: "app_approval", outcome: "failed", details: { ...base, event: "failed", error: String(e) } });
+    return "failed";
+  }
 }
 
 /** Step 2: runs the prepared action once, if the caller said yes. Reports the result read back from the system. */
@@ -160,12 +241,16 @@ async function applyAction(db: DB, action: CardAction, kind: CardKind, cardId: n
   if (action === "temp_block" || action === "perm_block") {
     const status: CardStatus = action === "temp_block" ? "temp_blocked" : "perm_blocked";
     await db.update(table).set({ status }).where(eq(table.id, cardId));
+  } else if (action === "unblock") {
+    // Only a temporary block can be lifted, even if the card changed after the request was made.
+    await db.update(table).set({ status: "active" }).where(and(eq(table.id, cardId), eq(table.status, "temp_blocked")));
   } else {
     const channel = CHANNEL[action];
-    await db.update(debitCards).set({ [channel]: false }).where(eq(debitCards.id, cardId));
+    await db.update(debitCards).set({ [channel]: isEnable(action) }).where(eq(debitCards.id, cardId));
   }
   const [card] = (await db.select().from(table).where(eq(table.id, cardId))) as CardRow[];
-  const expected = action === "temp_block" ? card.status === "temp_blocked" : action === "perm_block" ? card.status === "perm_blocked" : card[CHANNEL[action]] === false;
+  const wantedStatus: Partial<Record<CardAction, CardStatus>> = { temp_block: "temp_blocked", perm_block: "perm_blocked", unblock: "active" };
+  const expected = wantedStatus[action] ? card.status === wantedStatus[action] : card[CHANNEL[action]] === isEnable(action);
   if (!expected) throw new Error("state not updated");
   return {
     card: `${kind} card ending ${card.cardLast4}`,
