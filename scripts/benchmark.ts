@@ -242,7 +242,7 @@ Make each call from a registered demo phone. Record the calls so the times can b
 - **Understood:** did it get the request and the key details right the first time?
 - **First reply / turn delay:** seconds from the end of your sentence to the start of Vaani's voice
 - **Turns:** how many times you had to speak
-- After card calls, reset the card from \`/editperson\` before the next one.
+- After card calls, reset the card in the admin area (People) before the next one.
 
 | # | Group | Language | Say | Expected | Task done | Understood | First reply (s) | Typical turn delay (s) | Turns | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|

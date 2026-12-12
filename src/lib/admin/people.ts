@@ -1,6 +1,6 @@
 /**
  * Hidden admin: add, edit and delete people (customers) in the bank database.
- * Used only by /addperson/[key] and /editperson/[key]; nothing on the site links here.
+ * Used only by the /admin pages, behind the admin login.
  *
  * A "person" is what the voice agent needs to recognise and serve a caller:
  * a customer, one savings account and its debit card, plus an optional
@@ -12,8 +12,6 @@ import { z } from "zod";
 import type { DB } from "../db/client";
 import * as t from "../db/schema";
 import { ACCOUNT_TYPES, CREDIT_CARD_TYPES, DEBIT_CARD_FOR_ACCOUNT, type AccountType } from "../mock/generate";
-
-export { adminKeyMatches } from "./key";
 
 // ---------------------------------------------------------------------------
 // Form input

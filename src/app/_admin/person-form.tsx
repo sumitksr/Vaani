@@ -8,7 +8,6 @@ type Values = Record<string, string>;
 type Props = {
   mode: "add" | "edit";
   action: (prev: FormState, form: FormData) => Promise<FormState>;
-  adminKey: string;
   cifId?: string;
   initial: Values;
   accountTypes: readonly string[];
@@ -75,24 +74,14 @@ function Optional({ name, title, v, children }: { name: string; title: string; v
   );
 }
 
-export function PersonForm({ mode, action, adminKey, cifId, initial, accountTypes, creditTypes, cardStatuses }: Props) {
+export function PersonForm({ mode, action, cifId, initial, accountTypes, creditTypes, cardStatuses }: Props) {
   const [state, formAction, pending] = useActionState(action, { version: 0 });
   // After an error, keep what was typed. After a successful add, start empty again.
   const v = state.values ?? initial;
 
   return (
     <form key={state.version} action={formAction} className="space-y-5">
-      <input type="hidden" name="key" value={adminKey} />
       {cifId && <input type="hidden" name="cifId" value={cifId} />}
-
-      {state.errors && (
-        <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-          <ul className="list-disc pl-5">{state.errors.map((e) => <li key={e}>{e}</li>)}</ul>
-        </div>
-      )}
-      {state.message && (
-        <div role="status" className="rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-800">{state.message}</div>
-      )}
 
       <Section title="Person">
         <Field label="Full name" name="name" v={v} required />
@@ -140,6 +129,15 @@ export function PersonForm({ mode, action, adminKey, cifId, initial, accountType
         <Field label="Interest rate (%)" name="fdRate" v={v} type="number" step="0.01" min="0" />
         <Field label="Maturity date" name="fdMaturity" v={v} type="date" />
       </Optional>
+
+      {state.errors && (
+        <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          <ul className="list-disc pl-5">{state.errors.map((e) => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+      {state.message && (
+        <div role="status" className="rounded-md border border-green-300 bg-green-50 p-3 text-sm text-green-800">{state.message}</div>
+      )}
 
       <button type="submit" disabled={pending}
         className="rounded-md bg-neutral-900 px-5 py-2 text-sm font-medium text-white disabled:opacity-50">

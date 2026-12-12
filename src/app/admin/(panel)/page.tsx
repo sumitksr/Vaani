@@ -1,48 +1,32 @@
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { adminKeyMatches, dashboardKeyMatches } from "@/lib/admin/key";
+import { requireAdmin } from "@/lib/admin/session";
 import { getDb } from "@/lib/db/client";
 import { loadCall, loadReport, type Event } from "@/lib/ops/calls";
 import { AutoRefresh } from "../../_ops/auto-refresh";
-
-export const metadata: Metadata = { title: "Vaani · Call dashboard", robots: { index: false, follow: false } };
-
-type Props = PageProps<"/dashboard/[key]">;
-
-export default function Page({ params, searchParams }: Props) {
-  return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-8 text-zinc-900">
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading calls…</p>}>
-        <Dashboard params={params} searchParams={searchParams} />
-      </Suspense>
-    </main>
-  );
-}
 
 const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
 const clock = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 const ms = (n: number | null) => (n === null ? "–" : `${n} ms`);
 const verified = (level: number, locked: boolean) => (locked ? "Locked" : level === 0 ? "Not verified" : `Level ${level}`);
 
-async function Dashboard({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
-  await connection(); // the report depends on the current time
-  const key = decodeURIComponent((await params).key);
-  if (!dashboardKeyMatches(key)) redirect("/");
-  const base = `/dashboard/${encodeURIComponent(key)}`;
+export default function Page(props: PageProps<"/admin">) {
+  return <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}><Content {...props} /></Suspense>;
+}
+
+async function Content({ searchParams }: PageProps<"/admin">) {
+  await requireAdmin();
   const { call } = await searchParams;
   return (
     <>
-      <header className="mb-8 flex flex-wrap items-baseline justify-between gap-3">
+      <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">{call ? "Call record" : "Calls"}</h1>
           <p className="mt-1 text-sm text-zinc-500">Synthetic customers and a simulated bank. Times are in IST.</p>
         </div>
         <AutoRefresh />
-      </header>
-      {typeof call === "string" ? <OneCall id={call} base={base} admin={adminKeyMatches(key)} /> : <AllCalls base={base} />}
+      </div>
+      {typeof call === "string" ? <OneCall id={call} /> : <AllCalls />}
     </>
   );
 }
@@ -67,7 +51,9 @@ function Head({ cols }: { cols: string[] }) {
   return <thead><tr>{cols.map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>;
 }
 
-async function AllCalls({ base }: { base: string }) {
+const base = "/admin";
+
+async function AllCalls() {
   const { calls, totals, journeys, unresolved } = await loadReport(await getDb());
   if (!calls.length) return <p className="text-sm text-zinc-600">No calls yet. Call the Vaani number and the record appears here.</p>;
   return (
@@ -151,7 +137,7 @@ function facts(e: Event): string {
     .join(" · ");
 }
 
-async function OneCall({ id, base, admin }: { id: string; base: string; admin: boolean }) {
+async function OneCall({ id }: { id: string }) {
   const record = z.uuid().safeParse(id).success ? await loadCall(await getDb(), id) : null;
   if (!record) return <p className="text-sm">That call isn&apos;t in the records. <a href={base} className="underline">Back to all calls</a></p>;
   const { call, events, transfers, approvals, interactionId } = record;
@@ -172,9 +158,7 @@ async function OneCall({ id, base, admin }: { id: string; base: string; admin: b
         <section key={a.id} className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
           <h2 className="font-semibold">Waiting for approval in the customer&apos;s app (simulated)</h2>
           <p className="mt-1">{a.summary}</p>
-          {admin
-            ? <a href={`/approve/${a.id}`} target="_blank" rel="noreferrer" className="mt-2 inline-block underline">Open the customer&apos;s app</a>
-            : <p className="mt-1 text-zinc-600">Only the team can open the simulated app.</p>}
+          <a href={`/approve/${a.id}`} target="_blank" rel="noreferrer" className="mt-2 inline-block underline">Open the customer&apos;s app</a>
         </section>
       ))}
       {transfers.map((h) => (

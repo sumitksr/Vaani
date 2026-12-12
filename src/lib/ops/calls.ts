@@ -3,6 +3,7 @@
  * backend recorded, so the voice model can't make a call look better than it was.
  */
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { POLICY, type CardAction } from "../control/policy";
 import type { DB } from "../db/client";
 import { auditEvents, callSessions, handoffs, pendingActions } from "../db/schema";
 
@@ -146,4 +147,19 @@ export async function loadCall(db: DB, id: string, now = Date.now()) {
     transfers,
     approvals: approvals.filter((a) => a.expiresAt.getTime() > now),
   };
+}
+
+/** Requests sent to the simulated app, newest first. */
+export async function loadApprovals(db: DB, limit = 50, now = Date.now()) {
+  const offCall = (Object.keys(POLICY.actions) as CardAction[]).filter((a) => !POLICY.actions[a].onCall);
+  const rows = await db
+    .select({
+      id: pendingActions.id, sessionId: pendingActions.sessionId, summary: pendingActions.summary,
+      status: pendingActions.status, createdAt: pendingActions.createdAt, expiresAt: pendingActions.expiresAt,
+    })
+    .from(pendingActions)
+    .where(inArray(pendingActions.action, offCall))
+    .orderBy(desc(pendingActions.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({ ...r, status: r.status === "awaiting_app" && r.expiresAt.getTime() <= now ? "expired" : r.status }));
 }

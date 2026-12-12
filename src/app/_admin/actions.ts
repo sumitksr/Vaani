@@ -3,25 +3,20 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { getDb } from "@/lib/db/client";
-import { adminKeyMatches } from "@/lib/admin/key";
 import { createPerson, deletePerson, parsePersonForm, PersonError, updatePerson, type FormValues } from "@/lib/admin/people";
+import { requireAdmin } from "@/lib/admin/session";
+
+// Server actions are public endpoints, so every one checks the login itself.
 
 export type FormState = { errors?: string[]; message?: string; values?: FormValues; version: number };
 
-/** Server actions are public endpoints, so every one checks the key itself. */
-function requireKey(form: FormData): string {
-  const key = String(form.get("key") ?? "");
-  if (!adminKeyMatches(key)) redirect("/");
-  return key;
-}
-
 const valuesOf = (form: FormData): FormValues =>
-  Object.fromEntries([...form.entries()].filter(([k, v]) => k !== "key" && !k.startsWith("$") && typeof v === "string")) as FormValues;
+  Object.fromEntries([...form.entries()].filter(([k, v]) => !k.startsWith("$") && typeof v === "string")) as FormValues;
 
 const failure = (e: unknown) => (e instanceof PersonError ? e.message : `Database error: ${e instanceof Error ? e.message : String(e)}`);
 
 export async function addPersonAction(prev: FormState, form: FormData): Promise<FormState> {
-  requireKey(form);
+  await requireAdmin();
   const values = valuesOf(form);
   const parsed = parsePersonForm(values, true);
   if (!parsed.ok) return { errors: parsed.errors, values, version: prev.version + 1 };
@@ -37,7 +32,7 @@ export async function addPersonAction(prev: FormState, form: FormData): Promise<
 }
 
 export async function updatePersonAction(prev: FormState, form: FormData): Promise<FormState> {
-  requireKey(form);
+  await requireAdmin();
   const cifId = String(form.get("cifId") ?? "");
   const values = valuesOf(form);
   const parsed = parsePersonForm(values, false);
@@ -52,9 +47,9 @@ export async function updatePersonAction(prev: FormState, form: FormData): Promi
 }
 
 export async function deletePersonAction(form: FormData): Promise<void> {
-  const key = requireKey(form);
+  await requireAdmin();
   const cifId = String(form.get("cifId") ?? "");
-  if (form.get("confirm") !== "on") redirect(`/editperson/${encodeURIComponent(key)}?cif=${encodeURIComponent(cifId)}&err=confirm`);
+  if (form.get("confirm") !== "on") redirect(`/admin/people/${encodeURIComponent(cifId)}?err=confirm`);
   await deletePerson(await getDb(), cifId);
-  redirect(`/editperson/${encodeURIComponent(key)}?deleted=${encodeURIComponent(cifId)}`);
+  redirect(`/admin/people?deleted=${encodeURIComponent(cifId)}`);
 }

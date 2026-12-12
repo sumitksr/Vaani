@@ -37,9 +37,9 @@ Tools: `get_call_status`, `verify_customer`, `get_account_balances`, `get_fixed_
 - Only last-4 digits ever leave the backend; the spoken check value is never written to the audit log.
 - Every tool call, check, action and handoff is written to `audit_events`.
 
-## Dashboard
+## Admin area
 
-`/dashboard/<DASHBOARD_KEY>` shows live calls, each call's audit trail, the hardest journeys and unsolved needs. It is read-only.
+Log in at `/admin/login` with `ADMIN_EMAIL` and `ADMIN_PASSWORD`. **Calls** shows live calls, audit trails, the hardest journeys and unsolved needs. **People** adds, edits and deletes demo customers. **Approvals** lists requests waiting in the simulated app.
 
 - **Intent** comes from the tools a call needed, including refused attempts.
 - **Friction score** adds up failed checks (2), clarifications (1), unclear yes (1), system errors (3), transfer (3), frustration (3) and unsolved needs (4). The weights are in `src/lib/ops/calls.ts`.

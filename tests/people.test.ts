@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { DB } from "../src/lib/db/client";
 import * as t from "../src/lib/db/schema";
 import {
-  adminKeyMatches, createPerson, deletePerson, getPerson, listPeople, parsePersonForm, PersonError, updatePerson,
+  createPerson, deletePerson, getPerson, listPeople, parsePersonForm, PersonError, updatePerson,
 } from "../src/lib/admin/people";
 import { call, freshBank } from "./helpers";
 
@@ -18,19 +18,6 @@ const parsed = (raw: Record<string, string>, add = true) => {
   if (!r.ok) throw new Error(r.errors.join("; "));
   return r.value;
 };
-
-describe("admin key", () => {
-  it("matches only the configured key", () => {
-    expect(adminKeyMatches("s3cret-key", "s3cret-key")).toBe(true);
-    expect(adminKeyMatches("s3cret-kez", "s3cret-key")).toBe(false);
-    expect(adminKeyMatches("s3cret", "s3cret-key")).toBe(false);
-    expect(adminKeyMatches("s3cret-key-longer", "s3cret-key")).toBe(false);
-  });
-  it("refuses everything when ADMIN_KEY is not set", () => {
-    expect(adminKeyMatches("anything", undefined)).toBe(false);
-    expect(adminKeyMatches("", "")).toBe(false);
-  });
-});
 
 describe("parsePersonForm", () => {
   it("normalises the mobile and reads checkboxes", () => {
