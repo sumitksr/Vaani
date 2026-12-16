@@ -199,10 +199,25 @@ export function withAgentText(r: ToolResponse): ToolResponse {
   return { ...r, agent_text: `${ok ? "SUCCESS" : "NOT DONE"} (simulated bank) ${JSON.stringify(rest)}` };
 }
 
+/** Tools that need no caller and touch no customer data. */
+const PUBLIC_TOOLS = new Set<ToolName>(["search_bank_info", "get_rates"]);
+
 async function runToolInner(db: DB, name: ToolName, body: unknown): Promise<ToolResponse> {
   const started = Date.now();
   const parsedCtx = contextSchema.safeParse(body);
   if (!parsedCtx.success) {
+    // Public tools only return the bank's published information, so they also work where the
+    // platform sends no call id (Sarvam's test runner). Nothing is stored or audited for them.
+    if (PUBLIC_TOOLS.has(name)) {
+      const args = (TOOLS[name] as unknown as ToolDef<z.ZodType>).args.safeParse(body);
+      if (!args.success) return { ok: false, simulated: true, code: "INVALID_INPUT", message: args.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
+      try {
+        return { ok: true, simulated: true, ...(await (TOOLS[name] as unknown as ToolDef<z.ZodType>).run(db, null as never, null as never, args.data)) };
+      } catch (e) {
+        if (e instanceof ToolError) return { ok: false, simulated: true, code: e.code, message: e.message, ...(e.nextStep ? { next_step: e.nextStep } : {}), ...e.extra };
+        throw e;
+      }
+    }
     return { ok: false, simulated: true, code: "BAD_CONTEXT", message: "interaction_id is required." };
   }
   const c = parsedCtx.data;

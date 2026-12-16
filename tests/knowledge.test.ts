@@ -9,6 +9,7 @@ import { buildIndex, searchIndex, type Passage } from "../src/lib/kb/search";
 import type { MockCustomer } from "../src/lib/mock/generate";
 import { seedBank, seedKnowledge, type BankCustomer } from "../src/lib/mock/seed";
 import { recentTransactions } from "../src/lib/tools/bank";
+import { runTool } from "../src/lib/tools/registry";
 import { call, find, freshBank } from "./helpers";
 
 type Rate = { ratePercent: number; tenure: string };
@@ -85,6 +86,13 @@ describe("public tools on a call", () => {
     expect(await k.tool("search_bank_info", { query: "gold loan documents" })).toMatchObject({ ok: true, passages: [{ product: "AU Gold Loan" }] });
     expect(await k.tool("search_bank_info", { query: "bitcoin price" })).toMatchObject({ ok: false, code: "NOT_IN_DOCUMENTS" });
     expect(await k.tool("get_account_balances")).toMatchObject({ ok: false, code: "NOT_VERIFIED" });
+  });
+
+  it("answer without a call id (Sarvam's test runner), while account tools still refuse", async () => {
+    expect(await runTool(db, "get_rates", { interaction_id: null, caller_number: null, topic: "loan", item: "gold loan" })).toMatchObject({ ok: true, loans: { "Gold loan": {} } });
+    expect(await runTool(db, "search_bank_info", { query: "bitcoin price" })).toMatchObject({ ok: false, code: "NOT_IN_DOCUMENTS", next_step: expect.any(String) });
+    expect(await runTool(db, "get_rates", { topic: "nothing" })).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+    expect(await runTool(db, "get_account_balances", { interaction_id: null })).toMatchObject({ ok: false, code: "BAD_CONTEXT" });
   });
 });
 
