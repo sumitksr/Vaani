@@ -1,7 +1,7 @@
 /**
  * Deterministic synthetic bank data, shaped like the organisers' Customer_Master
- * and Last_5_Transactions sheets. Used until the official dummy Excel arrives,
- * and kept afterwards for tests. Every record here is fictional.
+ * and Last_5_Transactions sheets. Used for tests, and for
+ * seeding when the official Excel is not on this computer. Every record here is fictional.
  */
 
 export const ACCOUNT_TYPES = ["BSBDA", "Vikaas", "Digital", "Value", "Platinum", "Royale"] as const;
@@ -18,6 +18,8 @@ export const DEBIT_CARD_FOR_ACCOUNT: Record<AccountType, string> = {
 };
 
 export const CREDIT_CARD_TYPES = ["AU LIT", "AU Altura", "AU Altura Plus", "AU Vetta", "AU Zenith"];
+/** Card types in the organisers' data. Some cards there have no type and are stored as "AU credit card". */
+export const OFFICIAL_CREDIT_CARD_TYPES = ["Zenith+", "Ananta", "Laksya", "AU credit card"];
 
 const FIRST = ["Aarav", "Vivaan", "Aditya", "Arjun", "Rohan", "Kabir", "Ishaan", "Rahul", "Vikram", "Sanjay",
   "Priya", "Ananya", "Diya", "Kavya", "Meera", "Pooja", "Neha", "Sunita", "Lakshmi", "Fatima",

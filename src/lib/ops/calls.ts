@@ -19,6 +19,8 @@ const INTENT_BY_TOOL: Record<string, string> = {
   get_debit_card: "Debit card status",
   get_recent_transactions: "Transactions",
   get_relationship_summary: "Relationship summary",
+  search_bank_info: "Product information",
+  get_rates: "Rates & charges",
   transfer_to_human: "Human help",
 };
 

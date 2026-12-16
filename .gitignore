@@ -48,3 +48,6 @@ next-env.d.ts
 
 # private Claude context (has personal numbers)
 CLAUDE.local.md
+
+# organisers' hackathon materials (not ours to publish)
+/materials_by_au_bank/

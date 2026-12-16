@@ -49,11 +49,11 @@ type Status = "done" | "partial" | "planned";
 const status: [string, Status, string][] = [
   ["Live phone line (Sarvam Samvaad)", "done", "Inbound number answers in Hindi, English and more."],
   ["Server-side control layer", "done", "Verification levels, lockout, two-step actions, policy file."],
-  ["Mock bank and 14 tools", "done", "Balances, FDs, loans, cards, transactions, card controls."],
+  ["Mock bank and 16 tools", "done", "Organisers' dummy data: balances, FDs, loans, cards, transactions, card controls."],
   ["Audit log and verified handoff", "done", "Every call and tool call recorded; summary for the human agent."],
   ["Call forwarding to a human", "partial", "Built and configured; still to be proven on a live phone call."],
   ["Spoken yes check", "partial", "Built, but the platform does not yet pass the transcript to tools."],
-  ["Rates & product knowledge base", "planned", "Rates table and bank documents, for public questions."],
+  ["Rates & product knowledge base", "done", "Exact rate sheet lookup and search over the bank's product documents."],
   ["Ops dashboard & friction score", "done", "Live calls, audit trail, hardest journeys and unsolved needs."],
   ["Approval in a simulated app", "done", "Unblocking is requested on the call and approved outside it."],
   ["Benchmark & red-team calls", "partial", "Bank rules and attacks are checked by script; phone calls still to be measured."],

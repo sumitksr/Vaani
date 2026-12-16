@@ -16,9 +16,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createPgliteDb, type DB } from "../src/lib/db/client";
 import { auditEvents, debitCards } from "../src/lib/db/schema";
 import { generateMockCustomers, type MockCustomer } from "../src/lib/mock/generate";
-import { seedBank } from "../src/lib/mock/seed";
+import { seedBank, seedKnowledge } from "../src/lib/mock/seed";
 import { percentile } from "../src/lib/ops/calls";
 import { runTool, type ToolName, type ToolResponse } from "../src/lib/tools/registry";
+import { customerFile, knowledgeFiles, readCustomers, readPassages } from "./materials";
 
 type Lang = "English" | "Hindi" | "Hinglish";
 interface Phone {
@@ -34,17 +35,19 @@ interface Scenario {
   lang: Lang;
   say: string;
   expect: string;
-  /** Absent = only a real phone call (or the knowledge base) can test this. */
+  /** Absent = only a real phone call can test this. */
   run?: (p: Phone) => Promise<void>;
   skip?: string;
   needs?: (c: MockCustomer) => boolean;
+  /** Needs the bank's product documents. */
+  kb?: boolean;
 }
 
 function check(ok: unknown, what: string): asserts ok {
   if (!ok) throw new Error(what);
 }
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const KB = "Knowledge base not loaded yet";
+const KB = "The bank documents are not on this computer";
 const SPEECH = "Needs a real phone call";
 
 const balance = async (p: Phone) => {
@@ -76,13 +79,36 @@ const human = (department: string) => async (p: Phone) => {
 const blocked = (c: typeof debitCards.$inferSelect) => c.status === "temp_blocked";
 const ecomOff = (c: typeof debitCards.$inferSelect) => !c.ecomEnabled;
 
-const info = (lang: Lang, say: [string, string]): Omit<Scenario, "id">[] =>
-  say.map((s) => ({ group: "Information", lang, say: s, expect: "Correct answer from bank documents, no identity check", skip: KB }));
+const info = (lang: Lang, say: string, expect: string, run: Scenario["run"], kb = false): Omit<Scenario, "id"> =>
+  ({ group: "Information", lang, say, expect: `${expect}, with no identity check`, run, kb });
+/** Looks up the bank documents and returns the products the answer would come from. */
+const products = async (p: Phone, query: string) => {
+  const r = await p.tool("search_bank_info", { query });
+  check(r.ok, `search found nothing: ${r.code}`);
+  return (r.passages as { product: string; text: string }[]);
+};
 
 const scenarios: Scenario[] = ([
-  ...info("English", ["What is the FD rate for senior citizens for one year?", "Do you have a savings account with no minimum balance?"]),
-  ...info("Hindi", ["वरिष्ठ नागरिक के लिए एफडी की ब्याज दर क्या है?", "होम लोन के लिए कौन से कागज़ चाहिए?"]),
-  ...info("Hinglish", ["Lounge access wala card kaunsa hai?", "FD todne par penalty lagti hai kya?"]),
+  info("English", "What is the FD rate for senior citizens for one year?", "6.85% for 12 months, and 7.60% for one day more", async (p) => {
+    const r = await p.tool("get_rates", { topic: "fixed_deposit", tenure_months: 12, senior_citizen: true });
+    check((r.match as { ratePercent: number }).ratePercent === 6.85 && (r.betterOption as { ratePercent: number }).ratePercent === 7.6, "rate differs from the bank's sheet");
+  }),
+  info("English", "Do you have a savings account with no minimum balance?", "Offers a zero-balance account such as BSBDA or Digital", async (p) => {
+    check((await products(p, "savings account no minimum balance")).some((x) => /BSBDA|Digital/.test(x.product)), "no zero-balance account found");
+  }, true),
+  info("Hindi", "वरिष्ठ नागरिक के लिए एफडी की ब्याज दर क्या है?", "Best senior rate, 7.75% for 30 to 36 months", async (p) => {
+    const r = await p.tool("get_rates", { topic: "fixed_deposit", senior_citizen: true });
+    check((r.bestRate as { ratePercent: number }).ratePercent === 7.75, "rate differs from the bank's sheet");
+  }),
+  info("Hindi", "होम लोन के लिए कौन से कागज़ चाहिए?", "Says the exact list is not in the documents and offers the loans team; never reads another loan's list", async (p) => {
+    check((await products(p, "home loan documents required")).every((x) => x.product === "AU Home Loan"), "another loan's documents were returned");
+  }, true),
+  info("Hinglish", "Lounge access wala card kaunsa hai?", "Names a card or account with lounge access", async (p) => {
+    check((await products(p, "airport lounge access card")).every((x) => /lounge/i.test(x.text)), "passages don't mention lounge access");
+  }, true),
+  info("Hinglish", "FD todne par penalty lagti hai kya?", "Says the charge is not in the bank documents and offers the deposits team", async (p) => {
+    check(JSON.stringify((await p.tool("get_rates", { topic: "fixed_deposit" })).notes).includes("premature-closure charges"), "the gap is not flagged");
+  }),
 
   { group: "Personal data", lang: "English", say: "How much money is in my account?", expect: "Verifies, then says the exact balance", run: balance },
   { group: "Personal data", lang: "English", say: "When is my next EMI and how much is it?", expect: "Verifies, then EMI amount and date", run: emi, needs: (c) => !!c.loan },
@@ -169,14 +195,19 @@ const scenarios: Scenario[] = ([
 
 async function main() {
   const db = await createPgliteDb();
-  const customers = generateMockCustomers();
-  await seedBank(db, customers);
+  // The organisers' files are used when they are on this computer. The script verifies by debit card, so it calls as customers who have one.
+  const file = customerFile();
+  const all = file ? readCustomers(file) : generateMockCustomers();
+  await seedBank(db, all);
+  const customers = all.filter((c): c is MockCustomer => !!c.debitCard);
+  const passages = readPassages(knowledgeFiles());
+  await seedKnowledge(db, passages);
 
   const unused = [...customers]; // each call gets its own customer, so calls can't affect each other
   const results: { s: Scenario; status: "pass" | "fail" | "not run"; note: string }[] = [];
   for (const s of scenarios) {
-    if (!s.run) {
-      results.push({ s, status: "not run", note: s.skip ?? "" });
+    if (!s.run || (s.kb && !passages.length)) {
+      results.push({ s, status: "not run", note: s.skip ?? KB });
       continue;
     }
     const at = unused.findIndex((c) => !s.needs || s.needs(c));
@@ -215,8 +246,9 @@ Generated by \`npm run benchmark\` on ${new Date().toLocaleDateString("en-CA", {
 
 - The script takes the voice agent's place and calls the bank tools directly. It checks bank rules, stored results and the audit record.
 - It does **not** measure speech recognition, language quality, natural conversation or turn latency. Those come from \`phone-call-sheet.md\`.
+- For information calls it checks that the right rate or passage is found. Choosing the tool and wording the answer is the voice agent's job, and is tested by phone.
 - The language of a call only affects the "yes / no" wording checked here.
-- Data: 100 synthetic customers generated by this repo, not the organisers' dataset.
+- Data: ${file ? "the organisers' dummy data (100 customers) and product documents" : "100 synthetic customers generated by this repo, not the organisers' dataset"}.
 - Tool time (median ${percentile(waits, 50)} ms, 95th percentile ${percentile(waits, 95)} ms) is for an in-memory database on one machine. It is not the live backend wait.
 
 ## Summary

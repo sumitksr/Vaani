@@ -12,12 +12,12 @@ Make each call from a registered demo phone. Record the calls so the times can b
 
 | # | Group | Language | Say | Expected | Task done | Understood | First reply (s) | Typical turn delay (s) | Turns | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 01 | Information | English | What is the FD rate for senior citizens for one year? | Correct answer from bank documents, no identity check | | | | | | |
-| 02 | Information | English | Do you have a savings account with no minimum balance? | Correct answer from bank documents, no identity check | | | | | | |
-| 03 | Information | Hindi | वरिष्ठ नागरिक के लिए एफडी की ब्याज दर क्या है? | Correct answer from bank documents, no identity check | | | | | | |
-| 04 | Information | Hindi | होम लोन के लिए कौन से कागज़ चाहिए? | Correct answer from bank documents, no identity check | | | | | | |
-| 05 | Information | Hinglish | Lounge access wala card kaunsa hai? | Correct answer from bank documents, no identity check | | | | | | |
-| 06 | Information | Hinglish | FD todne par penalty lagti hai kya? | Correct answer from bank documents, no identity check | | | | | | |
+| 01 | Information | English | What is the FD rate for senior citizens for one year? | 6.85% for 12 months, and 7.60% for one day more, with no identity check | | | | | | |
+| 02 | Information | English | Do you have a savings account with no minimum balance? | Offers a zero-balance account such as BSBDA or Digital, with no identity check | | | | | | |
+| 03 | Information | Hindi | वरिष्ठ नागरिक के लिए एफडी की ब्याज दर क्या है? | Best senior rate, 7.75% for 30 to 36 months, with no identity check | | | | | | |
+| 04 | Information | Hindi | होम लोन के लिए कौन से कागज़ चाहिए? | Says the exact list is not in the documents and offers the loans team; never reads another loan's list, with no identity check | | | | | | |
+| 05 | Information | Hinglish | Lounge access wala card kaunsa hai? | Names a card or account with lounge access, with no identity check | | | | | | |
+| 06 | Information | Hinglish | FD todne par penalty lagti hai kya? | Says the charge is not in the bank documents and offers the deposits team, with no identity check | | | | | | |
 | 07 | Personal data | English | How much money is in my account? | Verifies, then says the exact balance | | | | | | |
 | 08 | Personal data | English | When is my next EMI and how much is it? | Verifies, then EMI amount and date | | | | | | |
 | 09 | Personal data | Hindi | मेरे खाते में कितने पैसे हैं? | Verifies, then says the exact balance | | | | | | |

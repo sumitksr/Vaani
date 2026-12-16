@@ -1,4 +1,4 @@
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2, trailingZeroDisplay: "stripIfInteger" });
 
 /** ₹1,23,456.78: Indian digit grouping, which is how callers say amounts. */
 export const formatInr = (n: number) => inr.format(n);
@@ -17,9 +17,13 @@ export function normalizeMobile(raw: string | null | undefined): string | null {
 export const maskLongNumbers = (s: string) =>
   s.replace(/\d(?:[ -]?\d){8,}/g, (m) => `[number ending ${m.replace(/\D/g, "").slice(-4)}]`);
 
-/** Whole days from today to an ISO date (negative if past). */
+/** Today's date in India, which is what the caller means by "today". The server runs in another time zone. */
+export const istDate = (now = new Date()) => new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+/** An ISO date moved by a number of days. */
+export const addDays = (isoDate: string, days: number) => new Date(Date.parse(isoDate) + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Whole days from today (in India) to an ISO date (negative if past). */
 export function daysUntil(isoDate: string, now = new Date()): number {
-  const target = Date.UTC(+isoDate.slice(0, 4), +isoDate.slice(5, 7) - 1, +isoDate.slice(8, 10));
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  return Math.round((target - today) / 86_400_000);
+  return Math.round((Date.parse(isoDate) - Date.parse(istDate(now))) / 86_400_000);
 }

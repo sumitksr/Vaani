@@ -89,6 +89,15 @@ export const transactions = pgTable("transactions", {
   amount: money("amount").notNull(),
 }, (t) => [index("txn_account_idx").on(t.accountNumber)]);
 
+/** Short passages from the bank's product documents, for public questions. */
+export const kbChunks = pgTable("kb_chunks", {
+  id: serial("id").primaryKey(),
+  source: text("source").notNull(), // document name
+  product: text("product").notNull(),
+  section: text("section").notNull(),
+  text: text("text").notNull(),
+});
+
 // ---------------------------------------------------------------------------
 // Control layer state. Owned by the backend, never by the voice model.
 // ---------------------------------------------------------------------------

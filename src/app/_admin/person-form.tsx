@@ -96,15 +96,15 @@ export function PersonForm({ mode, action, cifId, initial, accountTypes, creditT
           hint={mode === "edit" ? "Can't be changed. Delete and add the person again to change it." : "Caller can verify with this."} />
       </Section>
 
-      <Section title="Debit card">
-        <Field label="Card number, last 4" name="debitLast4" v={v} inputMode="numeric" maxLength={4} pattern="\d{4}" required hint="Caller can verify with this." />
+      <Optional name="hasDebit" title="Debit card" v={v}>
+        <Field label="Card number, last 4" name="debitLast4" v={v} inputMode="numeric" maxLength={4} pattern="\d{4}" hint="Caller can verify with this." />
         <Select label="Status" name="debitStatus" v={v} options={cardStatuses} />
         <div className="flex flex-wrap gap-4 sm:col-span-2">
           <Toggle name="ecom" v={v} label="Online payments on" />
           <Toggle name="pos" v={v} label="Shop (POS) on" />
           <Toggle name="atm" v={v} label="ATM on" />
         </div>
-      </Section>
+      </Optional>
 
       <Optional name="hasCredit" title="Credit card" v={v}>
         <Field label="Card number, last 4" name="creditLast4" v={v} inputMode="numeric" maxLength={4} pattern="\d{4}" />

@@ -3,7 +3,7 @@
  * Used only by the /admin pages, behind the admin login.
  *
  * A "person" is what the voice agent needs to recognise and serve a caller:
- * a customer, one savings account and its debit card, plus an optional
+ * a customer and one savings account, plus an optional debit card,
  * credit card, loan and fixed deposit.
  */
 import { randomInt } from "node:crypto";
@@ -11,7 +11,9 @@ import { and, asc, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import type { DB } from "../db/client";
 import * as t from "../db/schema";
-import { ACCOUNT_TYPES, CREDIT_CARD_TYPES, DEBIT_CARD_FOR_ACCOUNT, type AccountType } from "../mock/generate";
+import { ACCOUNT_TYPES, CREDIT_CARD_TYPES as MOCK_CREDIT_CARD_TYPES, DEBIT_CARD_FOR_ACCOUNT, OFFICIAL_CREDIT_CARD_TYPES, type AccountType } from "../mock/generate";
+
+const CREDIT_CARD_TYPES = [...OFFICIAL_CREDIT_CARD_TYPES, ...MOCK_CREDIT_CARD_TYPES];
 
 // ---------------------------------------------------------------------------
 // Form input
@@ -31,14 +33,18 @@ const base = z.object({
     .pipe(z.string().regex(/^[6-9]\d{9}$/, "Mobile: enter a 10-digit Indian number"))),
   accountType: req(z.enum(ACCOUNT_TYPES, { error: "Pick an account type" })),
   balance: rupees("Savings balance"),
+  hasDebit: checkbox,
+  hasCredit: checkbox,
+  hasLoan: checkbox,
+  hasFd: checkbox,
+});
+
+const debit = z.object({
   debitLast4: four("Debit card last 4"),
   debitStatus: req(z.enum(t.CARD_STATUSES).default("active")),
   ecom: checkbox,
   pos: checkbox,
   atm: checkbox,
-  hasCredit: checkbox,
-  hasLoan: checkbox,
-  hasFd: checkbox,
 });
 
 const credit = z.object({
@@ -68,6 +74,7 @@ const fd = z.object({
 const accountLast4 = z.object({ accountLast4: four("Account last 4") });
 
 export type PersonInput = z.infer<typeof base> & {
+  debit: z.infer<typeof debit> | null;
   credit: z.infer<typeof credit> | null;
   loan: z.infer<typeof loan> | null;
   fd: z.infer<typeof fd> | null;
@@ -82,9 +89,10 @@ function collect(results: z.ZodSafeParseResult<unknown>[]): string[] {
 /** Parses a submitted form (plain string values). `withAccountLast4` is for the add form only. */
 export function parsePersonForm(raw: Record<string, unknown>, withAccountLast4: boolean): ParseResult<PersonInput & { accountLast4?: string }> {
   const b = base.safeParse(raw);
-  const flags = b.success ? b.data : { hasCredit: checkbox.parse(raw.hasCredit), hasLoan: checkbox.parse(raw.hasLoan), hasFd: checkbox.parse(raw.hasFd) };
+  const flags = b.success ? b.data : { hasDebit: checkbox.parse(raw.hasDebit), hasCredit: checkbox.parse(raw.hasCredit), hasLoan: checkbox.parse(raw.hasLoan), hasFd: checkbox.parse(raw.hasFd) };
   const parts = {
     acc: withAccountLast4 ? accountLast4.safeParse(raw) : null,
+    debit: flags.hasDebit ? debit.safeParse(raw) : null,
     credit: flags.hasCredit ? credit.safeParse(raw) : null,
     loan: flags.hasLoan ? loan.safeParse(raw) : null,
     fd: flags.hasFd ? fd.safeParse(raw) : null,
@@ -96,6 +104,7 @@ export function parsePersonForm(raw: Record<string, unknown>, withAccountLast4: 
     value: {
       ...b.data,
       accountLast4: parts.acc?.success ? parts.acc.data.accountLast4 : undefined,
+      debit: parts.debit?.success ? parts.debit.data : null,
       credit: parts.credit?.success ? parts.credit.data : null,
       loan: parts.loan?.success ? parts.loan.data : null,
       fd: parts.fd?.success ? parts.fd.data : null,
@@ -132,13 +141,13 @@ async function assertMobileFree(db: DB, mobile: string, exceptCif?: string) {
   if (owner) throw new PersonError(`Mobile ${mobile} already belongs to ${owner.name} (${owner.cifId}).`);
 }
 
-const debitRow = (p: PersonInput) => ({
-  cardLast4: p.debitLast4,
-  cardType: DEBIT_CARD_FOR_ACCOUNT[p.accountType as AccountType],
-  status: p.debitStatus,
-  ecomEnabled: p.ecom,
-  posEnabled: p.pos,
-  atmEnabled: p.atm,
+const debitRow = (d: NonNullable<PersonInput["debit"]>, accountType: AccountType) => ({
+  cardLast4: d.debitLast4,
+  cardType: DEBIT_CARD_FOR_ACCOUNT[accountType],
+  status: d.debitStatus,
+  ecomEnabled: d.ecom,
+  posEnabled: d.pos,
+  atmEnabled: d.atm,
 });
 
 const creditRow = (c: NonNullable<PersonInput["credit"]>) => ({
@@ -163,7 +172,7 @@ export async function createPerson(db: DB, p: PersonInput & { accountLast4?: str
   await db.insert(t.customers).values({ cifId, name: p.name, mobile: p.mobile });
   try {
     await db.insert(t.savingsAccounts).values({ accountNumber, cifId, slot: 1, accountType: p.accountType, balance: p.balance });
-    await db.insert(t.debitCards).values({ cifId, linkedAccount: accountNumber, ...debitRow(p) });
+    if (p.debit) await db.insert(t.debitCards).values({ cifId, linkedAccount: accountNumber, ...debitRow(p.debit, p.accountType) });
     if (p.credit) await db.insert(t.creditCards).values({ cifId, ...creditRow(p.credit) });
     if (p.loan) await db.insert(t.loans).values({ cifId, ...loanRow(p.loan) });
     if (p.fd) await db.insert(t.fixedDeposits).values({ cifId, ...fdRow(p.fd) });
@@ -201,7 +210,7 @@ export type Person = NonNullable<Awaited<ReturnType<typeof getPerson>>>;
 
 /**
  * Updates the person's main account, debit card and optional products.
- * Unticking credit card, loan or FD removes it. Extra accounts from the mock data are left alone.
+ * Unticking a card, loan or FD removes it. Extra accounts are left alone.
  */
 export async function updatePerson(db: DB, cifId: string, p: PersonInput): Promise<void> {
   const current = await getPerson(db, cifId);
@@ -213,14 +222,13 @@ export async function updatePerson(db: DB, cifId: string, p: PersonInput): Promi
     await db.update(t.savingsAccounts).set({ accountType: p.accountType, balance: p.balance })
       .where(eq(t.savingsAccounts.accountNumber, current.account.accountNumber));
   }
-  if (current.debit) await db.update(t.debitCards).set(debitRow(p)).where(eq(t.debitCards.id, current.debit.id));
-  else await db.insert(t.debitCards).values({ cifId, linkedAccount: current.account?.accountNumber ?? null, ...debitRow(p) });
 
-  const upsert = async <R,>(wanted: R | null, existingId: number | undefined, table: typeof t.creditCards | typeof t.loans | typeof t.fixedDeposits) => {
+  const upsert = async <R,>(wanted: R | null, existingId: number | undefined, table: typeof t.debitCards | typeof t.creditCards | typeof t.loans | typeof t.fixedDeposits) => {
     if (wanted && existingId !== undefined) await db.update(table).set(wanted as never).where(eq(table.id, existingId));
     else if (wanted) await db.insert(table).values({ cifId, ...wanted } as never);
     else if (existingId !== undefined) await db.delete(table).where(eq(table.cifId, cifId));
   };
+  await upsert(p.debit ? { ...debitRow(p.debit, p.accountType), linkedAccount: current.account?.accountNumber ?? null } : null, current.debit?.id, t.debitCards);
   await upsert(p.credit ? creditRow(p.credit) : null, current.credit?.id, t.creditCards);
   await upsert(p.loan ? loanRow(p.loan) : null, current.loan?.id, t.loans);
   await upsert(p.fd ? fdRow(p.fd) : null, current.fd?.id, t.fixedDeposits);
@@ -253,6 +261,7 @@ export function personToForm(p: Person): FormValues {
     accountType: s(p.account?.accountType),
     balance: s(p.account?.balance),
     accountLast4: p.account ? p.account.accountNumber.slice(-4) : "",
+    hasDebit: on(!!p.debit),
     debitLast4: s(p.debit?.cardLast4),
     debitStatus: s(p.debit?.status ?? "active"),
     ecom: on(p.debit?.ecomEnabled ?? true),
@@ -280,6 +289,6 @@ export function personToForm(p: Person): FormValues {
 }
 
 /** Starting values for the add form. */
-export const EMPTY_FORM: FormValues = { accountType: "Digital", debitStatus: "active", creditStatus: "active", ecom: "on", pos: "on", atm: "on" };
+export const EMPTY_FORM: FormValues = { accountType: "Digital", hasDebit: "on", debitStatus: "active", creditStatus: "active", ecom: "on", pos: "on", atm: "on" };
 
 export { ACCOUNT_TYPES, CREDIT_CARD_TYPES };

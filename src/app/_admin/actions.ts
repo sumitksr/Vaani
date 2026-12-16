@@ -23,7 +23,7 @@ export async function addPersonAction(prev: FormState, form: FormData): Promise<
   try {
     const cifId = await createPerson(await getDb(), parsed.value);
     return {
-      message: `Added ${parsed.value.name} as ${cifId}. Calls from ${parsed.value.mobile} are now recognised; verify with debit card ${parsed.value.debitLast4} or account ${parsed.value.accountLast4}.`,
+      message: `Added ${parsed.value.name} as ${cifId}. Calls from ${parsed.value.mobile} are now recognised; verify with ${parsed.value.debit ? `debit card ${parsed.value.debit.debitLast4} or ` : ""}account ${parsed.value.accountLast4}.`,
       version: prev.version + 1,
     };
   } catch (e) {

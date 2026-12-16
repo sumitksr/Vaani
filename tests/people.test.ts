@@ -9,7 +9,7 @@ import { call, freshBank } from "./helpers";
 
 const form = (over: Record<string, string> = {}) => ({
   name: "Test Person", mobile: "+91 98765 00001", accountType: "Digital", balance: "25000.50",
-  accountLast4: "4321", debitLast4: "1111", ecom: "on", pos: "on", atm: "on",
+  accountLast4: "4321", hasDebit: "on", debitLast4: "1111", ecom: "on", pos: "on", atm: "on",
   ...over,
 });
 
@@ -23,7 +23,7 @@ describe("parsePersonForm", () => {
   it("normalises the mobile and reads checkboxes", () => {
     const p = parsed(form());
     expect(p.mobile).toBe("9876500001");
-    expect(p).toMatchObject({ ecom: true, pos: true, atm: true, debitStatus: "active", credit: null, loan: null, fd: null });
+    expect(p).toMatchObject({ debit: { ecom: true, pos: true, atm: true, debitStatus: "active" }, credit: null, loan: null, fd: null });
   });
   it("lists every problem at once", () => {
     const r = parsePersonForm(form({ name: "", mobile: "12345", debitLast4: "12", hasLoan: "on" }), true);
@@ -84,6 +84,14 @@ describe("people in the database", () => {
     expect(p.debit).toMatchObject({ status: "active", ecomEnabled: true });
     expect(p.credit).toBeNull();
     expect(p.loan).toMatchObject({ emiAmount: 5000, emisLeft: 10 });
+  });
+
+  it("saves a person without a debit card", async () => {
+    const cif = await createPerson(db, parsed(form({ mobile: "9876500002", accountLast4: "4322", hasDebit: "", debitLast4: "" })));
+    expect((await getPerson(db, cif))!.debit).toBeNull();
+    await updatePerson(db, cif, parsed(form({ mobile: "9876500002" }), false));
+    expect((await getPerson(db, cif))!.debit).toMatchObject({ cardLast4: "1111", cardType: "RuPay Platinum" });
+    await deletePerson(db, cif);
   });
 
   it("deletes a person, keeping call logs but unlinked", async () => {

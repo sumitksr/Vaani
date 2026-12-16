@@ -9,7 +9,7 @@ See `docs/project-brief.md` for the design decisions and `docs/problem-statement
 ```powershell
 npm install
 copy .env.example .env.local   # then set TOOL_API_KEY
-npm run db:seed                # 100 synthetic customers into ./.pglite (embedded Postgres)
+npm run db:seed                # synthetic customers into ./.pglite (embedded Postgres)
 npm run dev
 npm test                       # safety-rule tests
 npx tsx scripts/smoke.ts       # one scripted lost-card call, printed step by step
@@ -27,7 +27,18 @@ npm run benchmark              # 36-call benchmark: backend results + a sheet fo
 | `language`, `transcript`, `channel` | the platform, optional |
 | tool arguments | the model |
 
-Tools: `get_call_status`, `verify_customer`, `get_account_balances`, `get_fixed_deposits`, `get_loan_details`, `get_credit_card`, `get_debit_card`, `get_recent_transactions`, `get_relationship_summary`, `prepare_card_action`, `confirm_card_action`, `cancel_card_action`, `transfer_to_human`, `end_call`.
+Public tools, no verification: `search_bank_info`, `get_rates`.
+
+Other tools: `get_call_status`, `verify_customer`, `get_account_balances`, `get_fixed_deposits`, `get_loan_details`, `get_credit_card`, `get_debit_card`, `get_recent_transactions`, `get_relationship_summary`, `prepare_card_action`, `confirm_card_action`, `cancel_card_action`, `transfer_to_human`, `end_call`.
+
+## Data and knowledge base
+
+- `npm run db:seed` uses the organisers' files when they are in `materials_by_au_bank/` (git-ignored, not published): the dummy customer Excel and the product documents. Without them it creates 100 generated customers and no knowledge base.
+- It replaces all customers (call records stay, unlinked), so a database in `DATABASE_URL` needs `npm run db:seed -- --live`. Run `npm run db:migrate` first. `-- --live --kb-only` replaces only the documents.
+- **Rates** are typed into `src/lib/kb/rates.ts` from the bank's sheet of 23 April 2026 and looked up exactly. They are never generated.
+- **Product questions** use keyword search (BM25) over about 160 passages. If no passage covers the question, the tool says so and the agent offers a transfer.
+- The documents quote headline rates ("up to 6.75%") that differ from the dated sheet or need a very large balance, so those are replaced with a pointer to the rate lookup.
+- The sample data has transactions dated later than today; they are hidden until that date. Each tool also lists what the data does not hold, so the agent doesn't guess.
 
 ## Safety rules (enforced in `src/lib/control`, policy in `policy.ts`)
 

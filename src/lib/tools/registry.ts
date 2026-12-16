@@ -7,6 +7,8 @@ import { audit, ensureSession, requireAuth, ToolError, type CallContext, type Se
 import { verifyCustomer } from "../control/verify";
 import { callSessions } from "../db/schema";
 import { eq } from "drizzle-orm";
+import { getRates, RATE_TOPICS } from "../kb/rates";
+import { searchBankInfo } from "../kb/search";
 import * as bank from "./bank";
 import { maskLongNumbers } from "../control/format";
 
@@ -43,6 +45,9 @@ const last4Arg = z.preprocess(
   (v) => (typeof v === "number" ? String(v).padStart(4, "0") : v),
   z.string().regex(/^\D*(\d\D*){4}$/, "exactly 4 digits"),
 );
+/** A bad optional value must not block an answer, so it is dropped. "₹2,00,000" and "200000" both work. */
+const optionalNumber = (max: number) =>
+  z.preprocess((v) => (typeof v === "string" ? (v.replace(/[^\d.]/g, "") ? Number(v.replace(/[^\d.]/g, "")) : undefined) : blankToUndefined(v)), z.number().positive().max(max).optional()).catch(undefined);
 const withData = (fn: (db: DB, cifId: string) => Promise<Record<string, unknown>>) =>
   tool({
     description: "",
@@ -71,20 +76,46 @@ export const TOOLS = {
     },
   }),
 
-  get_account_balances: { ...withData(bank.accountBalances), description: "Savings account balances (type, last 4 digits, balance)." },
+  get_account_balances: { ...withData(bank.accountBalances), description: "Savings account balances (type, last 4 digits, balance) and the minimum balance rule for each account type." },
   get_fixed_deposits: { ...withData(bank.fixedDepositDetails), description: "Fixed deposit balance, interest rate, maturity date and estimated value at maturity." },
   get_loan_details: { ...withData(bank.loanDetails), description: "Loan outstanding, EMI amount, EMIs paid and left, next EMI due date." },
   get_credit_card: { ...withData(bank.creditCardDetails), description: "Credit card outstanding, limit, available limit, bill date and payment due date." },
   get_debit_card: { ...withData(bank.debitCardDetails), description: "Debit card status and whether online, shop (POS) and ATM use are on or off." },
-  get_relationship_summary: { ...withData(bank.relationshipSummary), description: "Overview of all products the customer holds, with total deposits and borrowings." },
+  get_relationship_summary: { ...withData(bank.relationshipSummary), description: "Overview of all products the customer holds: totals in savings, FDs, loans and cards, the account with the highest balance, and anything due in the next 7 days." },
+
+  search_bank_info: tool({
+    description: "Search AU Bank's product documents: accounts, deposits, loans, insurance, mutual funds, 3-in-1 account. Features, eligibility, documents, how to apply. Public: no verification needed. Never answer product questions from memory.",
+    args: z.object({ query: text(z.string().min(2).max(300)).describe("The question in a few ENGLISH keywords, including the product name, whatever language the caller speaks. Example: 'home loan documents required'.") }),
+    run: async (db, _s, _ctx, a) => searchBankInfo(db, a.query),
+  }),
+
+  get_rates: tool({
+    description: "Exact interest rates, fees, charges and minimum balance from the bank's rate sheet. Public: no verification needed. Always use this for any rate or fee; never say one from memory.",
+    args: z.object({
+      topic: z.enum(RATE_TOPICS),
+      item: text(z.string().max(80).optional()).describe("Product name in English, such as 'personal loan', 'Zenith Plus' or 'Royale'. Leave empty for all."),
+      tenure_months: optionalNumber(1000).describe("Deposit length in months. One year = 12."),
+      tenure_days: optionalNumber(40_000).describe("Deposit length in days, if the caller said days."),
+      amount: optionalNumber(1e12).describe("Amount in rupees. 2 lakh = 200000."),
+      senior_citizen: z.preprocess((v) => (v === "true" || v === true ? true : v === "false" || v === false ? false : undefined), z.boolean().optional()).describe("true if the caller says they are 60 or older."),
+    }),
+    run: async (_db, _s, _ctx, a) => getRates(a),
+  }),
 
   get_recent_transactions: tool({
-    description: "Up to 5 most recent transactions on one savings account. Pass account_last4 if the customer has more than one account.",
+    description: "Savings account transactions up to today, newest first. Filters answer questions like 'was my salary credited', 'UPI spend this week', 'debits above 5000', 'a 799 debit'. Without a filter, pass account_last4 if the customer has more than one account.",
     args: z.object({
       account_last4: z.preprocess(blankToUndefined, last4Arg.optional()),
       limit: z.preprocess((v) => (v === "" ? undefined : typeof v === "string" ? Number(v) : v), z.number().int().min(1).max(5).optional()),
+      type: z.preprocess(blankToUndefined, z.enum(["credit", "debit"]).optional()).catch(undefined),
+      category: z.preprocess(blankToUndefined, z.enum(bank.TXN_CATEGORIES).optional()).catch(undefined),
+      days: optionalNumber(400).describe("Only the last N days. This week = 7."),
+      min_amount: optionalNumber(1e12).describe("Only amounts of at least this many rupees."),
+      amount: optionalNumber(1e12).describe("The amount the caller remembers; finds amounts close to it."),
     }),
-    run: async (db, s, _ctx, a) => bank.recentTransactions(db, requireAuth(s, POLICY.dataAuthLevel), a.account_last4, a.limit),
+    run: async (db, s, _ctx, a) => bank.recentTransactions(db, requireAuth(s, POLICY.dataAuthLevel), {
+      accountLast4: a.account_last4, limit: a.limit, type: a.type, category: a.category, days: a.days, minAmount: a.min_amount, amount: a.amount,
+    }),
   }),
 
   prepare_card_action: tool({
