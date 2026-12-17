@@ -20,6 +20,34 @@ const flow = [
   "Audit record",
 ];
 
+const tryAnyPhone = [
+  "Senior citizen ke liye ek saal ki FD ka rate kya hai?",
+  "Gold loan ke liye kya documents chahiye?",
+  "Personal loan ka interest rate kitna hai?",
+  "Zero balance account kaunsa hai?",
+];
+
+const tryRegistered = [
+  "Mera balance batao.",
+  "Mera next EMI kab hai aur kitna?",
+  "Meri salary aayi kya?",
+  "Debit card pe online payment band kar do.",
+  "Mere account se paise kat gaye, maine nahi kiya!",
+];
+
+const stats = [
+  ["7", "languages"],
+  ["16", "agent tools"],
+  ["100", "customers in the organisers' data"],
+  ["31 / 31", "backend benchmark checks passed"],
+];
+
+const knowledge = [
+  ["Rates as data", "The bank's Rates at a Glance sheet (23 April 2026) is a structured table. FD, savings and loan rates, card fees and charges are looked up exactly; the AI never writes a number itself."],
+  ["Product documents", "The four knowledge base documents become 164 passages, searched by keyword ranking with Hindi and Hinglish words. Each answer carries its source."],
+  ["No answer, no guess", "If the documents don't cover a question, Vaani says so and offers a person, instead of making up a rate or a charge."],
+];
+
 const tiers = [
   ["0 · Public", "FD rates, product features", "None", "None"],
   ["1 · Personal data", "Balances, EMIs, transactions, card dues", "Caller ID + card or account last 4", "None"],
@@ -29,7 +57,7 @@ const tiers = [
 ];
 
 const journeys = [
-  ["Information", "“Senior citizen ke liye FD rate kya hai?”", "Answered from approved bank content, no login."],
+  ["Information", "“Senior citizen ke liye FD rate kya hai?”", "Exact lookup in the bank's rate sheet, no login needed."],
   ["Personal data", "“Mera next EMI kab hai aur kitna?”", "Verify, then read only the loan fields."],
   ["Card action", "“Debit card pe online payments band kar do.”", "Read back, confirm, act, report the system result."],
   ["Human transfer", "“I see a charge I never made.”", "Warm transfer to Fraud & Disputes with a summary."],
@@ -54,10 +82,10 @@ const status: [string, Status, string][] = [
   ["Call forwarding to a human", "partial", "Built and configured; still to be proven on a live phone call."],
   ["Spoken yes check", "partial", "Built, but the platform does not yet pass the transcript to tools."],
   ["Rates & product knowledge base", "done", "Exact rate sheet lookup and search over the bank's product documents."],
-  ["Ops dashboard & friction score", "done", "Live calls, audit trail, hardest journeys and unsolved needs."],
+  ["Ops dashboard", "done", "Live calls, audit trail, hardest journeys, caller mood and unsolved needs."],
   ["Approval in a simulated app", "done", "Unblocking is requested on the call and approved outside it."],
   ["Benchmark & red-team calls", "partial", "Bank rules and attacks are checked by script; phone calls still to be measured."],
-  ["Mumbai region", "planned", "Currently US-East; moving closer to callers for lower latency."],
+  ["Web call link", "planned", "A browser call for when a phone isn't handy."],
 ];
 
 const badge: Record<Status, string> = {
@@ -82,6 +110,7 @@ export default function Home() {
       <header className="flex items-center justify-between py-6 text-sm">
         <span className="font-semibold tracking-tight">Vaani</span>
         <nav className="hidden gap-6 text-zinc-500 sm:flex">
+          <a href="#try" className="hover:text-zinc-900">Try it</a>
           <a href="#how" className="hover:text-zinc-900">How it works</a>
           <a href="#security" className="hover:text-zinc-900">Security</a>
           <a href="#tools" className="hover:text-zinc-900">Tools</a>
@@ -104,8 +133,35 @@ export default function Home() {
           </a>
           <span className="text-sm text-zinc-500">Hindi · English · Hinglish · Marathi · Gujarati · Punjabi · Tamil</span>
         </div>
-        <p className="mt-4 text-xs text-zinc-400">Prototype on synthetic data. Account features work for registered demo callers only.</p>
+        <p className="mt-4 text-xs text-zinc-400">Prototype on the organisers&apos; dummy data. Account features work for registered demo callers only.</p>
+        <dl className="mt-12 grid grid-cols-2 gap-6 sm:grid-cols-4">
+          {stats.map(([n, l]) => (
+            <div key={l}>
+              <dt className="text-2xl font-semibold tracking-tight">{n}</dt>
+              <dd className="mt-1 text-xs text-zinc-500">{l}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
+
+      <Section id="try" title="Try it">
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div className="rounded-lg border border-zinc-200 p-5">
+            <h3 className="font-medium">From any phone</h3>
+            <p className="mt-1 text-sm text-zinc-500">Call {PHONE}, say your language or just start speaking. Rates and product questions need no login.</p>
+            <ul className="mt-4 space-y-2 text-sm italic text-zinc-700">
+              {tryAnyPhone.map((q) => <li key={q}>“{q}”</li>)}
+            </ul>
+          </div>
+          <div className="rounded-lg border border-zinc-200 p-5">
+            <h3 className="font-medium">From a registered number</h3>
+            <p className="mt-1 text-sm text-zinc-500">As at a real bank, account questions only work from the customer&apos;s registered mobile, after the last 4 digits of a card or account.</p>
+            <ul className="mt-4 space-y-2 text-sm italic text-zinc-700">
+              {tryRegistered.map((q) => <li key={q}>“{q}”</li>)}
+            </ul>
+          </div>
+        </div>
+      </Section>
 
       <Section id="problem" title="The problem">
         <div className="grid gap-6 sm:grid-cols-2">
@@ -150,6 +206,17 @@ export default function Home() {
         </div>
       </Section>
 
+      <Section id="knowledge" title="Answers only from the bank's own content">
+        <div className="grid gap-6 sm:grid-cols-3">
+          {knowledge.map(([t, d]) => (
+            <div key={t}>
+              <h3 className="font-medium">{t}</h3>
+              <p className="mt-1 text-sm leading-6 text-zinc-600">{d}</p>
+            </div>
+          ))}
+        </div>
+      </Section>
+
       <Section id="security" title="Block fast, unblock carefully">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -184,7 +251,7 @@ export default function Home() {
             ["Caller", "Indian phone number"],
             ["Voice platform", "Sarvam Samvaad: speech-to-text, LLM, Bulbul voice"],
             ["Tool gateway", "Next.js on Vercel: control layer, policy, audit"],
-            ["Mock bank", "Postgres (Neon): synthetic customers and accounts"],
+            ["Mock bank", "Postgres (Neon): the organisers' dummy customers, rates and documents"],
           ].map(([t, d], i) => (
             <div key={t} className="rounded-lg border border-zinc-200 p-4">
               <span className="font-mono text-xs text-zinc-400">{i + 1}</span>
@@ -223,7 +290,7 @@ export default function Home() {
 
       <footer className="border-t border-zinc-200 py-10 text-xs leading-6 text-zinc-400">
         <p>Team Codesprint · Sumit Kumar · Built for AUreka by AU Small Finance Bank.</p>
-        <p>All data is synthetic and every bank response is a simulated integration. Not an official AU Small Finance Bank service.</p>
+        <p>All data is the organisers&apos; dummy data and every bank response is a simulated integration. Not an official AU Small Finance Bank service.</p>
         <p><a href="https://github.com/sumitksr/Vaani" className="underline hover:text-zinc-600">Source on GitHub</a></p>
       </footer>
     </main>
