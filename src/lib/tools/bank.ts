@@ -111,18 +111,26 @@ export async function creditCardDetails(db: DB, cifId: string) {
 }
 
 export async function debitCardDetails(db: DB, cifId: string) {
-  const rows = await db.select().from(debitCards).where(eq(debitCards.cifId, cifId));
+  const [rows, accounts] = await Promise.all([
+    db.select().from(debitCards).where(eq(debitCards.cifId, cifId)),
+    db.select({ number: savingsAccounts.accountNumber, type: savingsAccounts.accountType }).from(savingsAccounts).where(eq(savingsAccounts.cifId, cifId)),
+  ]);
+  const linked = (n: string | null) => {
+    const a = accounts.find((x) => x.number === n);
+    return a ? { linkedAccount: { type: a.type, ending: last4(a.number) } } : {};
+  };
   if (!rows.length) return { debitCards: [], note: "The customer has no debit card." };
   return {
     debitCards: rows.map((d) => ({
       ending: d.cardLast4,
       type: d.cardType,
+      ...linked(d.linkedAccount),
       status: d.status,
       onlinePayments: d.ecomEnabled ? "on" : "off",
       shopPayments: d.posEnabled ? "on" : "off",
       atmWithdrawals: d.atmEnabled ? "on" : "off",
     })),
-    note: "Online, shop and ATM use are the only switches. International, contactless and spending limits are not in the bank data: say so and offer the cards team.",
+    note: "Online, shop and ATM use are the only switches. International, contactless and spending limits are not in the bank data: say so and offer the cards team. linkedAccount is the savings account the card draws from; the data doesn't mark which account is the salary account.",
   };
 }
 

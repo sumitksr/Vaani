@@ -147,6 +147,20 @@ describe("transaction questions", () => {
 });
 
 // Only where the organisers' files exist; they are not in this repo.
+describe("debit card", () => {
+  it("says which of the customer's accounts it is linked to, by last 4 digits only", async () => {
+    const { db, customers } = await freshBank();
+    const c = find(customers, (x) => x.accounts.length > 1);
+    const account = c.accounts.find((a) => a.accountNumber === c.debitCard.linkedAccount)!;
+    const k = call(db, c.mobile);
+    expect(await k.tool("get_debit_card")).toMatchObject({ ok: false, code: "NOT_VERIFIED" });
+    await k.tool("verify_customer", { factor: "debit_card_last4", value: c.debitCard.cardLast4 });
+    const r = await k.tool("get_debit_card");
+    expect(r).toMatchObject({ ok: true, debitCards: [{ linkedAccount: { type: account.accountType, ending: account.accountNumber.slice(-4) } }] });
+    expect(JSON.stringify(r)).not.toContain(account.accountNumber);
+  });
+});
+
 describe.skipIf(!hasMaterials())("organisers' files", () => {
   let customers: BankCustomer[];
   let db: DB;
