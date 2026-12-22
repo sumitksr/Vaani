@@ -137,6 +137,43 @@ describe("reporting", () => {
     expect(report.journeys.find((j) => j.intent === "Loan & EMI")?.transfers).toBe(1);
   });
 
+  it("reports why a call went to a person", async () => {
+    const k = call(db, customers[27].mobile);
+    expect(await k.tool("transfer_to_human", { department: "loans", reason: "asked for a person", summary: "Wants the loans team.", trigger: "caller_asked" })).toMatchObject({ transferred: true });
+    const one = (await loadCall(db, (await sessionOf(k.interactionId)).id))!;
+    expect(one.call.transfer).toEqual({ trigger: "caller_asked", connected: true, callbackDepartment: null });
+    expect((await loadReport(db)).transferReasons.find((t) => t.trigger === "caller_asked")?.calls).toBe(1);
+  });
+
+  it("notes a callback when nobody picks up, and stops counting it as transferred", async () => {
+    const k = call(db, customers[28].mobile);
+    const args = { department: "cards", reason: "card issue", summary: "Needs help with a card." };
+    await k.tool("transfer_to_human", args);
+    const before = (await loadReport(db)).totals.transferred;
+    const r = await k.tool("transfer_to_human", { ...args, forward_failed: "true" });
+    expect(r).toMatchObject({ ok: true, transferred: false, callbackRequested: true });
+    expect(JSON.stringify(r)).not.toContain(customers[28].mobile);
+    await k.tool("end_call", { outcome: "transferred" });
+    const { id } = await sessionOf(k.interactionId);
+    expect((await loadCall(db, id))!.call.state).toBe("failed");
+    const report = await loadReport(db);
+    expect(report.totals.transferred).toBe(before - 1);
+    expect(report.unresolved.find((u) => u.id === id)?.need).toBe("Call back: cards");
+  });
+
+  it("promises no callback to a hidden number", async () => {
+    const k = call(db, null);
+    const args = { department: "general", reason: "asked", summary: "Wants a person." };
+    await k.tool("transfer_to_human", args);
+    expect(await k.tool("transfer_to_human", { ...args, forward_failed: true })).toMatchObject({ transferred: false, callbackRequested: false });
+  });
+
+  it("never lets a wrong extra stop a transfer", async () => {
+    const k = call(db, customers[29].mobile);
+    // forward_failed before any transfer is a model mistake: transfer normally.
+    expect(await k.tool("transfer_to_human", { department: "general", reason: "asked", summary: "Wants a person.", trigger: "because", forward_failed: true })).toMatchObject({ ok: true, transferred: true });
+  });
+
   it("still closes the call when the reporting extras are nonsense", async () => {
     const k = await verified(customers[26]);
     expect(await k.tool("end_call", { outcome: "resolved", mood: "purple", clarifications: "lots", unresolved_need: "" })).toMatchObject({ ok: true, ended: true });

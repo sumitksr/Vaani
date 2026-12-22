@@ -138,13 +138,16 @@ export const TOOLS = {
   }),
 
   transfer_to_human: tool({
-    description: "Transfer to a human team with a short summary. Use for unsupported, sensitive or complex requests, fraud or disputes, repeated misunderstanding, frustration, or when the caller asks for a person.",
+    description: "Transfer to a human team with a short summary. Use for unsupported, sensitive or complex requests, fraud or disputes, repeated misunderstanding, frustration, or when the caller asks for a person. If forwarding the call fails twice, call it again with forward_failed = true to note a callback.",
     args: z.object({
       department: z.enum(POLICY.departments),
       reason: z.string().min(2).max(200),
       summary: z.string().min(5).max(600),
+      // Extras: a bad value is dropped, so it can never stop a transfer.
+      trigger: z.preprocess(blankToUndefined, z.enum(POLICY.transferTriggers).optional()).catch(undefined).describe("Why the call needs a person."),
+      forward_failed: z.preprocess((v) => v === true || v === "true", z.boolean()).describe("true only if the call was already transferred and forwarding failed twice."),
     }),
-    run: async (db, s, _ctx, a) => transferToHuman(db, s, a.department, a.reason, a.summary),
+    run: async (db, s, _ctx, a) => transferToHuman(db, s, a.department, a.reason, a.summary, { trigger: a.trigger, forwardFailed: a.forward_failed }),
   }),
 
   end_call: tool({

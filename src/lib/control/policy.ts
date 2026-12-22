@@ -61,6 +61,9 @@ export const POLICY = {
     "This can't be done on a call for your safety. Please approve it in the AU mobile app (simulated) or visit any AU branch with your ID.",
 
   departments: ["cards", "loans", "deposits_investments", "fraud_disputes", "general"] as const,
+  /** Why a call went to a person. Reported on the dashboard; it never blocks a transfer. */
+  transferTriggers: ["caller_asked", "cannot_help", "not_understood", "fraud", "upset", "verification_failed"] as const,
 } as const;
 
 export type Department = (typeof POLICY.departments)[number];
+export type TransferTrigger = (typeof POLICY.transferTriggers)[number];

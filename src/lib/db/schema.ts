@@ -138,7 +138,7 @@ export const auditEvents = pgTable("audit_events", {
   sessionId: uuid("session_id").references(() => callSessions.id),
   interactionId: text("interaction_id"),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
-  kind: text("kind").notNull(), // tool_call | auth | action_prepared | action_executed | denied | handoff | session | error
+  kind: text("kind").notNull(), // tool_call | auth | action_prepared | action_executed | denied | handoff | callback | session | error
   tool: text("tool"),
   outcome: text("outcome").notNull(), // ok | denied | failed | error
   details: jsonb("details").$type<Record<string, unknown>>().notNull().default({}),

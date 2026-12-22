@@ -54,7 +54,7 @@ function Head({ cols }: { cols: string[] }) {
 const base = "/admin";
 
 async function AllCalls() {
-  const { calls, totals, journeys, unresolved } = await loadReport(await getDb());
+  const { calls, totals, journeys, unresolved, transferReasons } = await loadReport(await getDb());
   if (!calls.length) return <p className="text-sm text-zinc-600">No calls yet. Call the Vaani number and the record appears here.</p>;
   return (
     <div className="space-y-12">
@@ -117,14 +117,35 @@ async function AllCalls() {
             </ul>
           ) : <p className="text-sm text-zinc-600">None in these calls.</p>}
         </section>
+        <section>
+          <h2 className="mb-1 text-lg font-semibold">Why calls went to a person</h2>
+          <p className="mb-3 text-sm text-zinc-500">The reason behind each call&apos;s latest transfer.</p>
+          {transferReasons.length ? (
+            <table className="w-full text-sm">
+              <Head cols={["Reason", "Calls"]} />
+              <tbody>
+                {transferReasons.map((t) => (
+                  <tr key={t.trigger}>
+                    <td className={td}>{TRIGGER[t.trigger] ?? t.trigger}</td>
+                    <td className={`${td} tabular-nums`}>{t.calls}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : <p className="text-sm text-zinc-600">No transfers in these calls.</p>}
+        </section>
       </div>
     </div>
   );
 }
 
+const TRIGGER: Record<string, string> = {
+  caller_asked: "Caller asked for a person", cannot_help: "Vaani could not help", not_understood: "Vaani did not understand", fraud: "Fraud or dispute",
+  upset: "Caller was upset", verification_failed: "Identity check failed", not_recorded: "Not recorded",
+};
 const KIND: Record<string, string> = {
   session: "Call", auth: "Identity check", tool_call: "Bank request", action_prepared: "Change prepared", action_executed: "Change made",
-  action_cancelled: "Change cancelled", denied: "Refused", handoff: "Transfer", app_approval: "App approval", error: "Error",
+  action_cancelled: "Change cancelled", denied: "Refused", handoff: "Transfer", callback: "Callback request", app_approval: "App approval", error: "Error",
 };
 const TONE: Record<string, string> = { ok: "text-emerald-700", denied: "text-amber-700" };
 

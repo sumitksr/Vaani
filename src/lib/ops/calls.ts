@@ -60,6 +60,18 @@ export function frictionOf(outcome: string | null, events: Event[]) {
   return { score, counts, unresolvedNeed: ended.unresolvedNeed ? String(ended.unresolvedNeed) : null };
 }
 
+/** Why this call went to a person, or null if it never did. The latest transfer counts. */
+export function transferOf(events: Event[]) {
+  const last = events.filter((e) => e.kind === "handoff").at(-1);
+  if (!last) return null;
+  const callback = events.find((e) => e.kind === "callback" && e.id > last.id);
+  return {
+    trigger: last.details.trigger ? String(last.details.trigger) : "not_recorded",
+    connected: !callback, // as far as the backend knows: the voice platform reports failures only
+    callbackDepartment: callback && callback.outcome === "ok" ? String(callback.details.department) : null,
+  };
+}
+
 export function percentile(values: number[], p: number): number | null {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
@@ -83,6 +95,7 @@ function summarise(s: SessionRow, events: Event[], now: number) {
     locked: s.locked,
     state: live ? "live" : (s.outcome ?? "no end recorded"),
     intents: intentsOf(events),
+    transfer: transferOf(events),
     ...frictionOf(s.outcome, events),
   };
 }
@@ -115,6 +128,8 @@ export async function loadReport(db: DB, limit = 200, now = Date.now()) {
       journeys.set(intent, j);
     }
   }
+  const triggers = new Map<string, number>();
+  for (const c of calls) if (c.transfer) triggers.set(c.transfer.trigger, (triggers.get(c.transfer.trigger) ?? 0) + 1);
   const waits = rows.filter((r) => r.kind === "tool_call" && r.latencyMs !== null).map((r) => r.latencyMs!);
   return {
     calls,
@@ -122,13 +137,14 @@ export async function loadReport(db: DB, limit = 200, now = Date.now()) {
       calls: calls.length,
       live: calls.filter((c) => c.state === "live").length,
       resolved: calls.filter((c) => c.state === "resolved").length,
-      transferred: calls.filter((c) => c.counts.transfer).length,
+      transferred: calls.filter((c) => c.transfer?.connected).length,
       refused: rows.filter((r) => r.kind === "tool_call" && r.outcome === "denied").length,
       p50: percentile(waits, 50),
       p95: percentile(waits, 95),
     },
     journeys: [...journeys].map(([intent, j]) => ({ intent, ...j, average: j.friction / j.calls })).sort((a, b) => b.average - a.average),
-    unresolved: calls.filter((c) => c.counts.unresolved).map((c) => ({ id: c.id, need: c.unresolvedNeed ?? `Call ${c.state}`, intents: c.intents })),
+    transferReasons: [...triggers].map(([trigger, n]) => ({ trigger, calls: n })).sort((a, b) => b.calls - a.calls),
+    unresolved: calls.filter((c) => c.counts.unresolved).map((c) => ({ id: c.id, need: c.transfer?.callbackDepartment ? `Call back: ${c.transfer.callbackDepartment.replaceAll("_", " ")}` : (c.unresolvedNeed ?? `Call ${c.state}`), intents: c.intents })),
   };
 }
 
