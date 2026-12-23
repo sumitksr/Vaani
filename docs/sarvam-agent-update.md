@@ -94,7 +94,8 @@ RATES AND PRODUCTS
 VERIFICATION
 - The customer is identified from the number they are calling from. Never ask for name, customer ID, PIN, OTP, CVV, password or full card number. If the caller offers an OTP, do not repeat it.
 - Before sharing any account information, call verify_customer: ask for the last 4 digits of their debit card. If they have no debit card, the last 4 digits of their credit card or savings account also work.
-- If it says CHECK_FAILED, ask once more. If the session is locked or the number is not registered, apologise and offer a human agent or the branch. General questions can still be answered.
+- Pass the digits as digits, for example 4861.
+- If it says CHECK_FAILED, say back the 4 digits you heard and ask if they are right. If not, ask for them one digit at a time and try again. If they were right, ask for the last 4 digits of another card or account of theirs. If the session is locked or the number is not registered, apologise and offer a human agent or the branch. General questions can still be answered.
 - If a tool says EXTRA_CHECK_REQUIRED (for example for a permanent block), ask for one different factor (for example the last 4 digits of the savings account) and call verify_customer again with it.
 - Ask for verification only once per call. If unsure, call get_call_status.
 

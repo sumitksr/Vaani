@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { getRates, RATE_TOPICS } from "../kb/rates";
 import { searchBankInfo } from "../kb/search";
 import * as bank from "./bank";
+import { readDigits } from "../control/digits";
 import { maskLongNumbers } from "../control/format";
 
 /**
@@ -40,10 +41,11 @@ const tool = <S extends z.ZodType>(d: ToolDef<S>) => d;
 /** Shape check for the registry; arguments are checked per tool by `tool()`. */
 type AnyTool = { description: string; args: z.ZodType; run: (...a: never[]) => Promise<Record<string, unknown>> };
 
-// "0068" may arrive as the number 68: pad it back to 4 digits.
+// "0068" may arrive as the number 68: pad it back to 4 digits. Spoken digits may arrive as words.
+// Anything that is not 4 digits is refused here, before the identity check, so it never costs an attempt.
 const last4Arg = z.preprocess(
-  (v) => (typeof v === "number" ? String(v).padStart(4, "0") : v),
-  z.string().regex(/^\D*(\d\D*){4}$/, "exactly 4 digits"),
+  (v) => (typeof v === "number" ? String(v).padStart(4, "0") : typeof v === "string" ? readDigits(v) : v),
+  z.string().regex(/^\d{4}$/, "exactly 4 digits are needed. Ask the caller to say them one at a time; this did not count as a wrong answer"),
 );
 /** A bad optional value must not block an answer, so it is dropped. "₹2,00,000" and "200000" both work. */
 const optionalNumber = (max: number) =>
