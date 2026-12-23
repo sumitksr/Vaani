@@ -58,7 +58,7 @@ export const POLICY = {
   } satisfies Record<CardAction, ActionRule> as Record<CardAction, ActionRule>,
 
   offCallAlternative:
-    "This can't be done on a call for your safety. Please approve it in the AU mobile app (simulated) or visit any AU branch with your ID.",
+    "Nothing has changed yet. For safety the customer approves this in their AU mobile app (simulated) or at a branch, not by voice.",
 
   departments: ["cards", "loans", "deposits_investments", "fraud_disputes", "general"] as const,
   /** Why a call went to a person. Reported on the dashboard; it never blocks a transfer. */

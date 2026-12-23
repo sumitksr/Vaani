@@ -79,8 +79,8 @@ const status: [string, Status, string][] = [
   ["Server-side control layer", "done", "Verification levels, lockout, two-step actions, policy file."],
   ["Mock bank and 16 tools", "done", "Organisers' dummy data: balances, FDs, loans, cards, transactions, card controls."],
   ["Audit log and verified handoff", "done", "Every call and tool call recorded; summary for the human agent."],
-  ["Call forwarding to a human", "partial", "Built and configured; still to be proven on a live phone call."],
-  ["Spoken yes check", "partial", "Built, but the platform does not yet pass the transcript to tools."],
+  ["Call forwarding to a human", "done", "Proven on live phone calls: the caller is connected to a person."],
+  ["Spoken yes check", "partial", "The agent asks for a clear yes. The platform shares the transcript only after the call, so the server cannot check it too."],
   ["Rates & product knowledge base", "done", "Exact rate sheet lookup and search over the bank's product documents."],
   ["Ops dashboard", "done", "Live calls, audit trail, hardest journeys, caller mood and unsolved needs."],
   ["Approval in a simulated app", "done", "Unblocking is requested on the call and approved outside it."],
@@ -281,7 +281,7 @@ export default function Home() {
           {status.map(([t, s, d]) => (
             <li key={t} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:gap-4">
               <span className={`w-20 shrink-0 rounded-full px-2 py-0.5 text-center text-xs ring-1 ${badge[s]}`}>{s}</span>
-              <span className="font-medium sm:w-64">{t}</span>
+              <span className="font-medium sm:w-64 sm:shrink-0">{t}</span>
               <span className="text-zinc-500">{d}</span>
             </li>
           ))}

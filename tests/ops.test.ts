@@ -8,7 +8,7 @@ import { callSessions, creditCards, debitCards, fixedDeposits, loans, pendingAct
 import type { MockCustomer } from "../src/lib/mock/generate";
 import { loadCall, loadReport, percentile } from "../src/lib/ops/calls";
 import { estimateMaturityValue, likelyReasons } from "../src/lib/tools/bank";
-import { call, find, freshBank } from "./helpers";
+import { call, find, freshBank, sleep } from "./helpers";
 
 let db: DB;
 let customers: MockCustomer[];
@@ -183,5 +183,23 @@ describe("reporting", () => {
     expect(percentile([], 95)).toBeNull();
     expect(percentile([5, 1, 3, 2, 4], 50)).toBe(3);
     expect(percentile([1, 2, 3, 4, 100], 95)).toBe(100);
+  });
+});
+
+describe("asking to unblock before being verified", () => {
+  it("tells the agent to verify, then sends the request on the same call", async () => {
+    const c = customers[40];
+    const blocker = call(db, c.mobile);
+    await blocker.tool("verify_customer", { factor: "debit_card_last4", value: c.debitCard.cardLast4 });
+    const p = await blocker.tool("prepare_card_action", { action: "temp_block", card_kind: "debit" });
+    await sleep(1100);
+    expect(await blocker.tool("confirm_card_action", { action_id: p.actionId })).toMatchObject({ ok: true });
+
+    const k = call(db, c.mobile);
+    const first = await k.tool("prepare_card_action", { action: "unblock", card_kind: "debit" });
+    expect(first).toMatchObject({ appRequest: "not_sent" });
+    expect(first.next_step).toContain("verify_customer");
+    await k.tool("verify_customer", { factor: "debit_card_last4", value: c.debitCard.cardLast4 });
+    expect(await k.tool("prepare_card_action", { action: "unblock", card_kind: "debit" })).toMatchObject({ appRequest: "sent" });
   });
 });

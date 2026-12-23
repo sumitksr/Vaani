@@ -125,7 +125,9 @@ export async function prepareCardAction(db: DB, session: Session, action: CardAc
  */
 async function requestAppApproval(db: DB, session: Session, action: CardAction, kind: CardKind, cardLast4?: string): Promise<{ state: string; nextStep: string }> {
   if (session.locked || session.status !== "active" || session.authLevel < POLICY.dataAuthLevel || !session.cifId) {
-    return { state: "not_sent", nextStep: "Explain this kindly. If they want an approval request in their AU app, verify them first, then call this tool again." };
+    return { state: "not_sent", nextStep: session.locked || session.status !== "active"
+      ? "Say it can be done in the AU mobile app or at a branch, and offer a transfer to the cards team."
+      : "You can send an approval request to their AU app, but the caller must be verified first. Ask for the last 4 digits of their debit card, call verify_customer, then call this tool again. Do not just tell them to use the app." };
   }
   if (CHANNEL[action] && kind !== "debit") {
     return { state: "not_sent", nextStep: "Say these controls are available for debit cards only." };
